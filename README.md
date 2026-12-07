@@ -54,6 +54,12 @@ When a tool reads a state served from memory or from Git, the tool passes an ada
 found = discover(TOOL, cwd=state_root, files=state_files)
 ```
 
+npm installs no subdirectory of a Git repository, so each release of Hodegos attaches the tarball `hodegos-discovery-<version>.tgz` of the TypeScript package. A TypeScript tool names that tarball in its `package.json`:
+
+```json
+"@hodegos/discovery": "https://github.com/esther-poniatowski/hodegos/releases/download/v<version>/hodegos-discovery-<version>.tgz"
+```
+
 A TypeScript tool passes its current folder and a port to the files of its host:
 
 ```typescript

@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The port `FileSystem` of the Python package, with its default `LocalFileSystem`, taken by
   `discover` as the argument `files`. A discovery reaches every path through the port.
 - A second run of each conformance case, on a tree served from memory through the port.
+- Each release attaches the tarball `hodegos-discovery-<version>.tgz` of the TypeScript package
+  `@hodegos/discovery`, and stamps the version of the release in its `package.json`.
 
 ### Changed
 
