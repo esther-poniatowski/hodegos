@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-07
+
 ### Added
 
 - The discovery of the root of a project and of the configuration file of a tool, in Python and in
