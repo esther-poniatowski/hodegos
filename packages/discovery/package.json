@@ -1,6 +1,6 @@
 {
   "name": "@hodegos/discovery",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Finds the root of a project and the configuration file of a tool, in TypeScript.",
   "author": "Esther Poniatowski",
   "license": "GPL-3.0-or-later",
