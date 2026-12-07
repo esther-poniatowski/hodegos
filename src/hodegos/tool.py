@@ -46,8 +46,8 @@ class Tool:
 
     Examples
     --------
-    >>> Tool("anagraphe", ("yml",)).variable
-    'ANAGRAPHE_ROOT'
+    >>> Tool("lab", ("yml",)).variable
+    'LAB_ROOT'
     >>> Tool("probe-tool", ("toml",)).variable
     'PROBE_TOOL_ROOT'
     """
