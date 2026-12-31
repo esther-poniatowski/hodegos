@@ -3,7 +3,11 @@
 
 /** Kinds of failure of a discovery. */
 export type ErrorCode =
-  "invalid-request" | "missing-config" | "competing-places" | "invalid-pyproject";
+  | "invalid-request"
+  | "missing-config"
+  | "competing-places"
+  | "invalid-pyproject"
+  | "crossed-boundary";
 
 /** Every kind of failure, in the order of their declaration. */
 export const ERROR_CODES: readonly ErrorCode[] = [
@@ -11,6 +15,7 @@ export const ERROR_CODES: readonly ErrorCode[] = [
   "missing-config",
   "competing-places",
   "invalid-pyproject",
+  "crossed-boundary",
 ];
 
 /** Failure of a discovery, with its kind and an actionable message. */

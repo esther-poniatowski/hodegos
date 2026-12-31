@@ -9,12 +9,12 @@ from the disk.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import pytest
 import yaml
 
-from hodegos import Discovery, DiscoveryError, ErrorCode, FileSystem, Tool, discover
+from hodegos import Discovery, DiscoveryError, ErrorCode, FileSystem, Location, Tool, discover
 
 CASES_FILE = Path(__file__).resolve().parents[1] / "specs" / "cases" / "discovery.yml"
 DOCUMENT: dict[str, Any] = yaml.safe_load(CASES_FILE.read_text(encoding="utf-8"))
@@ -60,6 +60,17 @@ def _optional_path(value: str | None) -> Path | None:
     return None if value is None else Path(value)
 
 
+def _boundary(marker: str | None) -> Callable[[Location, FileSystem], bool] | None:
+    """Return the boundary test of a case: the file of a configuration contains `marker`."""
+    if marker is None:
+        return None
+
+    def test(location: Location, files: FileSystem) -> bool:
+        return marker in files.read_text(location.path)
+
+    return test
+
+
 @pytest.mark.parametrize("reader", ["local", "memory"])
 @pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
 def test_case(case: dict[str, Any], reader: str, tmp_path: Path) -> None:
@@ -85,6 +96,7 @@ def test_case(case: dict[str, Any], reader: str, tmp_path: Path) -> None:
             tuple(request["extensions"]),
             pyproject=request["pyproject"],
             stacked=request["stacked"],
+            boundary=_boundary(request["boundary"]),
         )
         return discover(
             tool,

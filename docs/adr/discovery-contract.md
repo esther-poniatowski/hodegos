@@ -3,7 +3,7 @@ tags:
   - decision
 status: accepted
 created: 2026-11-19
-revised: 2026-11-20
+revised: 2026-12-31
 index: "[Architecture decisions](docs/adr/_index.md)"
 aliases:
   - Discovery contract decision
@@ -39,6 +39,8 @@ The present record settles the remaining choices. The [discovery specification](
 
 **A start separate from the current folder.** The search of the root begins at a start chosen by the tool, the current folder by default. The root option, the configuration option and the variable `<NAME>_ROOT` keep resolving against the current folder. The current folder also stays the root when the search finds none. Therefore, a tool such as Ktisma can search from the folder of a source file, and resolve the values of its command line against the current folder. ^search-start
 
+**A boundary decided by the tool.** A stacked tool optionally gives a boundary test. The search of the root stops at the nearest folder whose configuration passes the test. A root named by the option or by the variable above such a folder stops the discovery with the error `crossed-boundary`. Hodegos calls the test with the configuration found and the port of the files. Therefore, the tool parses its own file, and the decision `^location-only` holds. ^boundary-test
+
 **Codes as the contract of errors.** Each error carries a code shared by both implementations, and the cases state an expected error by its code. The messages may differ. ^error-codes
 
 **Lexical paths.** Both implementations normalize paths lexically and leave symbolic links unresolved, since the ports expose no link. ^lexical-paths
@@ -59,6 +61,10 @@ The amendment replaced two decisions of 2026-11-18. Their text, as the record st
 **YAML 1.1 for the declaration.** The TypeScript package parses the declaration as YAML 1.1, as PyYAML does, so that both implementations read the same values from a declaration. ^yaml-version
 
 The amendment also revised three decisions. The decision `^tool-convention` no longer names an extra folder of the project. The decisions `^two-implementations` and `^lexical-paths` name a port in both packages, instead of a port of the TypeScript package only. On 2026-11-18, the record also required Geonexus to add `hodegos.yml`. That consequence was removed with the declaration.
+
+## Amendment of 2026-12-31
+
+On 2026-12-31, the researcher added the decision [`^boundary-test`](discovery-contract.md#^boundary-test). A project nested in a larger workspace, such as a Git submodule of a vault, holds a configuration of a stacked tool. Under the outermost rule, the folder of the vault became the root of every document of the project. Therefore, the project resolved to one root inside the vault and to another in a copy of its own. ^amendment-2026-12-31
 
 ## Options compared
 
@@ -89,6 +95,23 @@ In that case, the declaration file would be the only route that works, at the co
 
 **How the Python package reaches the files of a state.** A tool could copy the files of a state into a temporary folder before each discovery, as the record resolver of Anagraphe does. However, the copy must know the places of Hodegos in advance, and it writes to disk on each read. A port lets Hodegos ask for the places itself.
 
+**How a nested project bounds the stack of a stacked tool.** Four criteria decide the question:
+
+- a nested project resolves to the same root inside a larger workspace and in a copy of its own;
+- the rule of the root stays in Hodegos;
+- the boundary sits in the file that it governs;
+- a misplaced root stops the tool with an error.
+
+Five options were weighed against these criteria.
+
+- *A boundary test of the tool* meets the four criteria. The tool states which content marks a root, and Hodegos stops the search there.
+- *A marker file*, such as `.<name>-root`, keeps Hodegos to locations only. However, each root holds two files, and the marker can drift apart from the configuration that it bounds.
+- *A search per folder in the tool* breaks the second criterion: the rule of the root would sit partly in Hodegos and partly in the tool.
+- *A list of nested roots in the outer configuration* couples the outer workspace to each project, and a project missing from the list joins the outer workspace silently.
+- *The nearest folder for every tool* turns every overlay of a stacked tool into a root.
+
+The marker file would win if a tool could not read its configuration through the port, such as a tool whose format needs a parser absent from its host.
+
 **Whether Hodegos parses the configuration.** Parsing would give every tool one reader of YAML and TOML. However, each tool validates its own format with its own errors, so a parser in Hodegos would hold the formats of all the tools. The location stays the shared concern.
 
 ## Constraints that decide the form
@@ -103,3 +126,4 @@ In that case, the declaration file would be the only route that works, at the co
 - When a project keeps the files of its tools in another folder, the project moves each file into an accepted place, such as `config/`, or names each file with the configuration option of its tool. Geonexus keeps `config/tools/`, removes its `hodegos.yml`, and names each file by the configuration option of its tool.
 - The record resolver of Anagraphe reads states served from Git. Such a tool passes an adapter of the port to `discover`, instead of copying the state to disk.
 - The section on the root and the configuration file of the command-line conventions of Keystone refers to this specification instead of restating the places.
+- Ktisma gives a boundary test that reads the key `root` of its configuration file, so a nested project marks its own workspace with `root = true`.

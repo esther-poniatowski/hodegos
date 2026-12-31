@@ -40,7 +40,10 @@ export interface Discovery {
  *
  * The root is the first answer of: the root option; the variable `<NAME>_ROOT` when set and not
  * empty; the nearest folder, from the start upward, holding a configuration in one of its places,
- * or the outermost such folder for a stacked tool; the current folder. The configuration is the
+ * or, for a stacked tool, the nearest folder whose file passes the boundary test of the tool, else
+ * the outermost folder holding a configuration; the current folder. For a tool with a boundary
+ * test, a given root above a boundary folder that holds the start is a `crossed-boundary`. The
+ * configuration is the
  * file named by the configuration option, else the single place of the root holding one. The places
  * of a folder are the file `<name>.<extension>`, the same file in `.config/`, and the same file in
  * `config/`. Every file is read through `files`.
@@ -80,20 +83,59 @@ async function resolveRoot(
   current: string,
   files: FileSystem,
 ): Promise<string> {
-  const option = invocation.root;
-  if (option !== undefined && option !== null) return resolvePath(current, option);
-  const variable = invocation.environ?.[rootVariable(tool)] ?? "";
-  if (variable !== "") return resolvePath(current, variable);
   const start = invocation.start;
   const begin = start === undefined || start === null ? current : resolvePath(current, start);
+  const option = invocation.root;
+  const variable = invocation.environ?.[rootVariable(tool)] ?? "";
+  const given =
+    option !== undefined && option !== null
+      ? resolvePath(current, option)
+      : variable !== ""
+        ? resolvePath(current, variable)
+        : null;
+  if (given !== null) {
+    if (tool.boundary !== undefined) await checkGivenRoot(tool, given, begin, files);
+    return given;
+  }
   let outermost: string | null = null;
   for (const folder of selfAndParents(begin)) {
-    if ((await locations(tool, folder, files)).length > 0) {
-      if (tool.stacked !== true) return folder;
+    const found = await locations(tool, folder, files);
+    if (found.length > 0) {
+      if (tool.stacked !== true || (await isBoundary(tool, found, files))) return folder;
       outermost = folder;
     }
   }
   return outermost ?? current;
+}
+
+/** Stop when a boundary folder lies between `begin` and a given root strictly above it. */
+async function checkGivenRoot(
+  tool: Tool,
+  given: string,
+  begin: string,
+  files: FileSystem,
+): Promise<void> {
+  const folders = selfAndParents(begin);
+  if (!folders.includes(given)) return;
+  for (const folder of folders) {
+    if (folder === given) return;
+    if (await isBoundary(tool, await locations(tool, folder, files), files)) {
+      throw new DiscoveryError(
+        "crossed-boundary",
+        `the root ${given}, given by option or by ${rootVariable(tool)}, lies above the boundary of ${tool.name} at ${folder}; give that folder as the root instead`,
+      );
+    }
+  }
+}
+
+/** Return whether a file among `found` passes the boundary test of the tool. */
+async function isBoundary(tool: Tool, found: string[], files: FileSystem): Promise<boolean> {
+  const test = tool.boundary;
+  if (test === undefined) return false;
+  for (const path of found) {
+    if (await test(path, files)) return true;
+  }
+  return false;
 }
 
 async function locations(tool: Tool, folder: string, files: FileSystem): Promise<string[]> {

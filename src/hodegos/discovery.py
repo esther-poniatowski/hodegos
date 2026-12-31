@@ -88,8 +88,13 @@ def discover(  # pylint: disable=too-many-arguments
     1. `root`, the value of the root option;
     2. the variable `<NAME>_ROOT`, when set and not empty;
     3. the nearest folder, from `start` upward, holding a configuration of the tool in one of its
-       places; the outermost such folder for a stacked tool;
+       places; for a stacked tool, the nearest folder whose configuration passes the boundary test
+       of the tool, else the outermost folder holding a configuration;
     4. the current folder.
+
+    For a tool with a boundary test, a root given by the option or by the variable may not lie
+    above a boundary folder that holds the start: the discovery stops instead of reading the
+    boundary configuration as an overlay of a root above it.
 
     The configuration is the file named by `config`, else the single place of the root holding
     one. The places of a folder are the file `<name>.<extension>`, the same file in `.config/`, the
@@ -127,16 +132,19 @@ def discover(  # pylint: disable=too-many-arguments
     ------
     DiscoveryError
         With the code `missing-config` when `config` names no file, `competing-places` when two
-        places of the root hold a configuration, and `invalid-pyproject` for a `pyproject.toml`
-        that does not parse.
+        places of the root hold a configuration, `invalid-pyproject` for a `pyproject.toml` that
+        does not parse, and `crossed-boundary` when a given root lies above a boundary folder that
+        holds the start.
     """
     current = _normalize(cwd if cwd is not None else Path.cwd())
     variables = os.environ if environ is None else environ
     reader = LocalFileSystem() if files is None else files
+    begin = current if start is None else _normalize(current / start)
     resolved_root = _given_root(tool, root, current, variables)
     if resolved_root is None:
-        begin = current if start is None else _normalize(current / start)
         resolved_root = _searched_root(tool, begin, reader) or current
+    elif tool.boundary is not None:
+        _check_given_root(tool, resolved_root, begin, reader)
     if config is not None:
         given = _normalize(current / config)
         if not reader.is_file(given):
@@ -169,11 +177,33 @@ def _searched_root(tool: Tool, begin: Path, files: FileSystem) -> Path | None:
     """Return the folder holding a configuration found from `begin` upward, or None."""
     outermost: Path | None = None
     for folder in (begin, *begin.parents):
-        if _locations(tool, folder, files):
-            if not tool.stacked:
+        found = _locations(tool, folder, files)
+        if found:
+            if not tool.stacked or _is_boundary(tool, found, files):
                 return folder
             outermost = folder
     return outermost
+
+
+def _check_given_root(tool: Tool, given: Path, begin: Path, files: FileSystem) -> None:
+    """Stop when a boundary folder lies between `begin` and a given root strictly above it."""
+    if given != begin and given not in begin.parents:
+        return
+    for folder in (begin, *begin.parents):
+        if folder == given:
+            return
+        if _is_boundary(tool, _locations(tool, folder, files), files):
+            raise DiscoveryError(
+                ErrorCode.CROSSED_BOUNDARY,
+                f"the root {given}, given by option or by {tool.variable}, lies above the "
+                f"boundary of {tool.name} at {folder}; give that folder as the root instead",
+            )
+
+
+def _is_boundary(tool: Tool, found: list[Location], files: FileSystem) -> bool:
+    """Return whether a configuration among `found` passes the boundary test of the tool."""
+    test = tool.boundary
+    return test is not None and any(test(location, files) for location in found)
 
 
 def _locations(tool: Tool, folder: Path, files: FileSystem) -> list[Location]:

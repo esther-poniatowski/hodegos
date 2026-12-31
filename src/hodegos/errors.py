@@ -25,6 +25,8 @@ class ErrorCode(str, Enum):
     """Two places of the root hold a configuration of the tool."""
     INVALID_PYPROJECT = "invalid-pyproject"
     """A file `pyproject.toml` read for the table of the tool does not parse."""
+    CROSSED_BOUNDARY = "crossed-boundary"
+    """The root option or the variable names a folder above a boundary that holds the start."""
 
 
 class DiscoveryError(ValueError):

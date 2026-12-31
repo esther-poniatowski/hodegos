@@ -3,6 +3,7 @@
 // it.
 
 import { DiscoveryError } from "./errors.js";
+import type { FileSystem } from "./file-system.js";
 
 const TOOL_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const EXTENSION = /^[a-z0-9]+$/;
@@ -15,6 +16,13 @@ export interface Tool {
   readonly extensions: readonly string[];
   /** Whether the tool stacks one file per folder, so that its root is the outermost folder. */
   readonly stacked?: boolean;
+  /**
+   * Test of a stacked tool that marks a configuration file as the root of its own workspace: the
+   * search of the root stops at the nearest folder holding a file for which the test holds. The
+   * test reads the file through the port that it receives, so that Hodegos parses no file of the
+   * tool.
+   */
+  readonly boundary?: (configuration: string, files: FileSystem) => Promise<boolean>;
 }
 
 /** Reject a tool whose name or extensions depart from their form. */
@@ -35,6 +43,12 @@ export function checkTool(tool: Tool): void {
         `extension ${JSON.stringify(extension)} of tool ${tool.name}: write lowercase letters and digits, without the dot`,
       );
     }
+  }
+  if (tool.boundary !== undefined && tool.stacked !== true) {
+    throw new DiscoveryError(
+      "invalid-request",
+      `tool ${tool.name}: declare a boundary test for a stacked tool only, since the search of a tool that is not stacked already stops at the nearest folder`,
+    );
   }
 }
 

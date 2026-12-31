@@ -5,7 +5,9 @@
 # `config` and the values of `environ` are relative to `cwd`, as a command line gives them. A value
 # of `tree` is the content of the file. `expect.table` is the table of the tool read from
 # `pyproject.toml`, and null for any other place. A case whose request sets `pyproject` runs in
-# Python only, since the TypeScript implementation serves tools written in TypeScript.
+# Python only, since the TypeScript implementation serves tools written in TypeScript. A request
+# that sets `boundary` gives the tool a boundary test, which holds for a configuration file whose
+# text contains the value of `boundary`.
 #
 # Each runner runs every case twice. The first run builds the tree in an empty temporary folder and
 # reads it through the local file system. The second run serves the tree from memory through the
@@ -27,6 +29,7 @@ defaults:
     root: null
     config: null
     environ: {}
+    boundary: null
 
 cases:
   # --- Places at the root -------------------------------------------------------------------------
@@ -352,6 +355,108 @@ cases:
     request: {start: src, config: probe.yml}
     expect: {root: project/src, configuration: project/probe.yml, table: null}
 
+  # --- Boundaries of a stacked tool ---------------------------------------------------------------
+
+  - name: boundary-stops-search
+    description: the search of a stacked tool stops at the nearest file that passes the boundary test
+    tree:
+      project/probe.yml: ""
+      project/nested/probe.yml: "root: true\n"
+      project/nested/sub/a.md: ""
+    request: {cwd: project/nested/sub, stacked: true, boundary: "root: true"}
+    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null}
+
+  - name: boundary-absent-outermost
+    description: without a file that passes the boundary test, a stacked tool takes the outermost folder
+    tree:
+      project/probe.yml: ""
+      project/nested/probe.yml: "key: value\n"
+      project/nested/sub/a.md: ""
+    request: {cwd: project/nested/sub, stacked: true, boundary: "root: true"}
+    expect: {root: project, configuration: project/probe.yml, table: null}
+
+  - name: boundary-nearest-of-two
+    description: of two nested boundaries, the search takes the nearest
+    tree:
+      project/probe.yml: "root: true\n"
+      project/nested/probe.yml: "root: true\n"
+      project/nested/sub/a.md: ""
+    request: {cwd: project/nested/sub, stacked: true, boundary: "root: true"}
+    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null}
+
+  - name: boundary-overlay-below
+    description: a file below the boundary stays an overlay, and the boundary folder is the root
+    tree:
+      project/probe.yml: ""
+      project/nested/probe.yml: "root: true\n"
+      project/nested/sub/probe.yml: ""
+    request: {cwd: project/nested/sub, stacked: true, boundary: "root: true"}
+    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null}
+
+  - name: boundary-in-config-folder
+    description: the boundary test reads the file of any place, such as the folder config
+    tree:
+      project/config/probe.yml: ""
+      project/nested/config/probe.yml: "root: true\n"
+      project/nested/sub/a.md: ""
+    request: {cwd: project/nested/sub, stacked: true, boundary: "root: true"}
+    expect: {root: project/nested, configuration: project/nested/config/probe.yml, table: null}
+
+  - name: boundary-from-start
+    description: the search for a boundary begins at the start
+    tree:
+      project/probe.yml: ""
+      project/nested/probe.yml: "root: true\n"
+      project/nested/src/a.md: ""
+    request: {cwd: project, start: nested/src, stacked: true, boundary: "root: true"}
+    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null}
+
+  - name: boundary-crossed-by-option
+    description: a root option above a boundary that holds the start is an error
+    tree:
+      project/probe.yml: ""
+      project/nested/probe.yml: "root: true\n"
+      project/nested/sub/a.md: ""
+    request: {cwd: project/nested/sub, root: ../.., stacked: true, boundary: "root: true"}
+    expect: {error: crossed-boundary}
+
+  - name: boundary-crossed-by-variable
+    description: a root variable above a boundary that holds the start is an error
+    tree:
+      project/probe.yml: ""
+      project/nested/probe.yml: "root: true\n"
+      project/nested/sub/a.md: ""
+    request: {cwd: project/nested/sub, environ: {PROBE_ROOT: ../..}, stacked: true, boundary: "root: true"}
+    expect: {error: crossed-boundary}
+
+  - name: boundary-given-root-at-boundary
+    description: a root option that names the boundary folder itself is accepted
+    tree:
+      project/probe.yml: ""
+      project/nested/probe.yml: "root: true\n"
+      project/nested/sub/a.md: ""
+    request: {cwd: project/nested/sub, root: .., stacked: true, boundary: "root: true"}
+    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null}
+
+  - name: boundary-given-root-elsewhere
+    description: a root option that does not hold the start crosses no boundary
+    tree:
+      project/probe.yml: ""
+      project/nested/probe.yml: "root: true\n"
+      project/nested/sub/a.md: ""
+      other/probe.yml: ""
+    request: {cwd: project/nested/sub, root: ../../../other, stacked: true, boundary: "root: true"}
+    expect: {root: other, configuration: other/probe.yml, table: null}
+
+  - name: boundary-crossed-from-depth
+    description: a given root crosses a boundary that lies several folders above the start
+    tree:
+      project/probe.yml: ""
+      project/nested/probe.yml: "root: true\n"
+      project/nested/a/b/c.md: ""
+    request: {cwd: project/nested/a/b, root: ../../.., stacked: true, boundary: "root: true"}
+    expect: {error: crossed-boundary}
+
   # --- The configuration option -------------------------------------------------------------------
 
   - name: config-option
@@ -398,4 +503,11 @@ cases:
     tree:
       project/a.md: ""
     request: {extensions: [.yml]}
+    expect: {error: invalid-request}
+
+  - name: boundary-without-stacking
+    description: a boundary test serves a stacked tool only
+    tree:
+      project/probe.yml: "root: true\n"
+    request: {boundary: "root: true"}
     expect: {error: invalid-request}

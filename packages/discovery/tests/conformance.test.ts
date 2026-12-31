@@ -25,6 +25,7 @@ interface Request {
   root: string | null;
   config: string | null;
   environ: Record<string, string>;
+  boundary: string | null;
 }
 
 interface Expect {
@@ -110,8 +111,19 @@ describe("conformance", () => {
         expect(await absent(top)).toBe(true);
         files = memoryFileSystem(top, testCase.tree);
       }
+      const marker = request.boundary;
       const outcome = discover(
-        { name: request.tool, extensions: request.extensions, stacked: request.stacked },
+        {
+          name: request.tool,
+          extensions: request.extensions,
+          stacked: request.stacked,
+          ...(marker === null
+            ? {}
+            : {
+                boundary: async (path: string, port: FileSystem) =>
+                  (await port.readText(path)).includes(marker),
+              }),
+        },
         {
           cwd: posix.join(top, request.cwd),
           start: request.start,

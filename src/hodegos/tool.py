@@ -11,8 +11,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Callable
 
 from hodegos.errors import DiscoveryError, ErrorCode
+
+if TYPE_CHECKING:
+    from hodegos.discovery import Location
+    from hodegos.file_system import FileSystem
 
 TOOL_NAME = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 """Form of a tool name: lowercase letters and digits, words joined by single hyphens."""
@@ -38,11 +43,17 @@ class Tool:
     stacked : bool
         Whether the tool stacks one file per folder, so that the search of the root takes the
         outermost folder holding a configuration instead of the nearest.
+    boundary : Callable[[Location, FileSystem], bool] | None
+        Test of a stacked tool that marks a configuration as the root of its own workspace. The
+        search of the root stops at the nearest folder holding a configuration for which the test
+        holds. The test reads the configuration through the port that it receives, so that Hodegos
+        parses no file of the tool. None for a tool without boundaries.
 
     Raises
     ------
     DiscoveryError
-        With the code `invalid-request`, when the name or an extension departs from its form.
+        With the code `invalid-request`, when the name or an extension departs from its form, or
+        when a tool that is not stacked declares a boundary test.
 
     Examples
     --------
@@ -56,6 +67,7 @@ class Tool:
     extensions: tuple[str, ...]
     pyproject: bool = False
     stacked: bool = False
+    boundary: Callable[[Location, FileSystem], bool] | None = None
 
     def __post_init__(self) -> None:
         if not TOOL_NAME.match(self.name):
@@ -75,6 +87,12 @@ class Tool:
                     f"extension {extension!r} of tool {self.name}: write lowercase letters and "
                     "digits, without the dot",
                 )
+        if self.boundary is not None and not self.stacked:
+            raise DiscoveryError(
+                ErrorCode.INVALID_REQUEST,
+                f"tool {self.name}: declare a boundary test for a stacked tool only, since the "
+                "search of a tool that is not stacked already stops at the nearest folder",
+            )
 
     @property
     def variable(self) -> str:

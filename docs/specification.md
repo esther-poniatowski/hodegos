@@ -12,15 +12,16 @@ Both implementations of Hodegos follow this specification, and run its [conforma
 
 ## The convention of a tool
 
-A tool fixes three values once, in its own code. ^tool
+A tool fixes three values once, in its own code, and a stacked tool fixes a fourth value. ^tool
 
 - **Name.** The name holds lowercase letters and digits, with words joined by single hyphens, such as `anagraphe` or `probe-tool`. The configuration file is named `<name>.<extension>`, and the variable of the root is `<NAME>_ROOT`, with each hyphen written as an underscore.
 - **Extensions.** The tool admits at least one extension, written without its dot, such as `yml` or `toml`. Hodegos fixes no default extension.
 - **Stacking.** A tool that stacks one configuration file per folder, such as Ktisma, is declared stacked.
+- **Boundary.** A stacked tool optionally gives a boundary test. The test receives a configuration found by the search, together with the port of the files. The test answers whether that configuration opens a workspace of its own. The test reads the file through the port, so Hodegos parses no file of the tool.
 
 A Python tool also declares whether the table `[tool.<name>]` of `pyproject.toml` is a place of its configuration. The TypeScript implementation does not read `pyproject.toml`, since `pyproject.toml` configures Python tools only.
 
-A name or an extension of another form is an `invalid-request`.
+A name or an extension of another form is an `invalid-request`, and so is a boundary test given by a tool that is not stacked.
 
 ## The places of a folder
 
@@ -41,12 +42,16 @@ The root of a command is the first answer of: ^root
 
 1. the root option, resolved against the current folder;
 2. the variable `<NAME>_ROOT`, resolved against the current folder, when it is set and not empty;
-3. the nearest folder holding a configuration of the tool in one of its places, searched upward from the start; for a stacked tool, the outermost such folder;
+3. the nearest folder holding a configuration of the tool in one of its places, searched upward from the start; for a stacked tool, the nearest such folder whose configuration passes the boundary test, else the outermost such folder;
 4. the current folder.
 
 The start of the search is the current folder by default. A tool may give another start, such as the folder of a source file, and a relative start is resolved against the current folder. The start changes step 3 only. Steps 1, 2 and 4, and the configuration option, keep the current folder. ^start
 
-The search of step 3 stops at the nearest folder holding a configuration, and runs to the top of the file system for a stacked tool only. For a Python tool that reads `pyproject.toml`, the search reads the `pyproject.toml` of each folder searched. Therefore, an invalid `pyproject.toml` met by the search stops the search with its error.
+The search of step 3 stops at the nearest folder holding a configuration when the tool is not stacked. The search of a stacked tool stops at the nearest boundary, and runs to the top of the file system when it meets none. For a Python tool that reads `pyproject.toml`, the search reads the `pyproject.toml` of each folder searched. Therefore, an invalid `pyproject.toml` met by the search stops the search with its error.
+
+A folder is a boundary when its places hold a configuration and the boundary test holds for one of those configurations. A boundary folder is the root of every start inside it. Therefore, a nested project resolves to the same root inside a larger workspace and in a copy of its own. The files of the tool above the boundary belong to another workspace. ^boundary
+
+A root named by the root option or by the variable does not cross a boundary. When the named root holds the start, and a boundary folder lies between the start and the named root, the discovery stops with the error `crossed-boundary`. The search of that check begins at the start, and stops below the named root. The discovery accepts a named root that is itself the boundary folder, and a named root that does not hold the start. ^crossed-boundary
 
 ## The configuration
 
