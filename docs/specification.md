@@ -51,7 +51,7 @@ The search of step 3 stops at the nearest folder holding a configuration when th
 
 A folder is a boundary when its places hold a configuration and the boundary test holds for one of those configurations. A boundary folder is the root of every start inside it. Therefore, a nested project resolves to the same root inside a larger workspace and in a copy of its own. The files of the tool above the boundary belong to another workspace. ^boundary
 
-A root named by the root option or by the variable does not cross a boundary. When the named root holds the start, and a boundary folder lies between the start and the named root, the discovery stops with the error `crossed-boundary`. The search of that check begins at the start, and stops below the named root. The discovery accepts a named root that is itself the boundary folder, and a named root that does not hold the start. ^crossed-boundary
+A root named by the root option or by the variable does not cross a boundary. When the named root holds the start, and a boundary folder lies between the start and the named root, the discovery stops with the error `crossed-boundary`. The search of that check begins at the start, and stops below the named root. The discovery accepts a named root that is itself the boundary folder, and a named root that does not hold the start. The named root holds the start when its folder on disk holds the folder of the start. Therefore, the check compares the real paths of both folders, with their symbolic links resolved, when the port supplies them. A root spelled through a symbolic link then holds every start that its folder holds. The outcome keeps the path as spelled. The boundary test reads the configurations at the places of each folder, so the file of the configuration option takes no part in it. ^crossed-boundary
 
 ## The configuration
 
@@ -64,7 +64,7 @@ When no place holds a configuration, the outcome names none. Then, the tool deci
 
 ## The files
 
-Each implementation reads files through a port that answers two questions: whether a path names a regular file, and which text a file holds, decoded as UTF-8. A path that cannot be reached names no regular file. A discovery reaches every path through the port. The discovery asks whether each place and the file of the configuration option name a regular file, and reads the text of `pyproject.toml` only. Therefore, a tool can read a configuration inside a state served from memory or from Git, without copying the state to disk. ^files
+Each implementation reads files through a port that answers two questions: whether a path names a regular file, and which text a file holds, decoded as UTF-8. An optional third method returns a path with its symbolic links resolved, for the check of [`^crossed-boundary`](#^crossed-boundary) only. Both adapters of the local file system supply it, and a port without it compares the paths as spelled. A path that cannot be reached names no regular file. A discovery reaches every path through the port. The discovery asks whether each place and the file of the configuration option name a regular file, and reads the text of `pyproject.toml` only. Therefore, a tool can read a configuration inside a state served from memory or from Git, without copying the state to disk. ^files
 
 - **Python.** `discover` takes the port as its optional argument `files`, and reads the local file system by default.
 - **TypeScript.** `discover` takes the port as its third argument. The entry `@hodegos/discovery/node` supplies the adapter of Node, and a plugin of Obsidian supplies an adapter of its vault.
@@ -77,4 +77,4 @@ Every path of an outcome is absolute and normalized lexically. The normalization
 
 ## Versions
 
-The contract of Hodegos consists of the places, the rules of the root and of the configuration, the codes of the errors, and the public interface of each package. The conformance cases state the rules of that contract. A breaking change alters the expected outcome of a case, or removes or changes incompatibly a member of a public interface. No release of Hodegos exists yet. Therefore, the contract changes in place, and the changelog records each breaking change. ^versions
+The contract of Hodegos consists of the places, the rules of the root and of the configuration, the codes of the errors, and the public interface of each package. The conformance cases state the rules of that contract. A breaking change alters the expected outcome of a case, or removes or changes incompatibly a member of a public interface. The changelog records each breaking change. ^versions

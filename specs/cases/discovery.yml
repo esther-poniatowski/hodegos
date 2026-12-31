@@ -7,7 +7,8 @@
 # `pyproject.toml`, and null for any other place. A case whose request sets `pyproject` runs in
 # Python only, since the TypeScript implementation serves tools written in TypeScript. A request
 # that sets `boundary` gives the tool a boundary test, which holds for a configuration file whose
-# text contains the value of `boundary`.
+# text contains the value of `boundary`. A case may set `links`, which maps the path of each
+# symbolic link to the folder that it names, both relative to the top.
 #
 # Each runner runs every case twice. The first run builds the tree in an empty temporary folder and
 # reads it through the local file system. The second run serves the tree from memory through the
@@ -428,6 +429,27 @@ cases:
       project/nested/sub/a.md: ""
     request: {cwd: project/nested/sub, environ: {PROBE_ROOT: ../..}, stacked: true, boundary: "root: true"}
     expect: {error: crossed-boundary}
+
+  - name: boundary-crossed-through-link
+    description: a root variable spelled through a symbolic link above a boundary is an error
+    tree:
+      project/probe.yml: ""
+      project/nested/probe.yml: "root: true\n"
+      project/nested/sub/a.md: ""
+    links: {alias: project}
+    request: {cwd: project/nested/sub, environ: {PROBE_ROOT: ../../../alias}, stacked: true, boundary: "root: true"}
+    expect: {error: crossed-boundary}
+
+  - name: boundary-link-elsewhere
+    description: a root variable spelled through a link to a folder that does not hold the start is accepted
+    tree:
+      project/probe.yml: ""
+      project/nested/probe.yml: "root: true\n"
+      project/nested/sub/a.md: ""
+      other/probe.yml: ""
+    links: {alias: other}
+    request: {cwd: project/nested/sub, environ: {PROBE_ROOT: ../../../alias}, stacked: true, boundary: "root: true"}
+    expect: {root: alias, configuration: alias/probe.yml, table: null}
 
   - name: boundary-given-root-at-boundary
     description: a root option that names the boundary folder itself is accepted

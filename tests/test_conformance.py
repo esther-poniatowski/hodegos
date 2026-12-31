@@ -26,20 +26,32 @@ MEMORY_TOP = Path("/hodegos-memory-top")
 
 
 class MemoryFileSystem:
-    """Adapter of the port `FileSystem` serving the files of a tree held in memory."""
+    """Adapter of the port `FileSystem` serving the files of a tree held in memory.
 
-    def __init__(self, files: dict[Path, str]) -> None:
+    `links` maps the path of each symbolic link to the path of its target folder.
+    """
+
+    def __init__(self, files: dict[Path, str], links: dict[Path, Path]) -> None:
         self.files = files
+        self.links = links
 
     def is_file(self, path: Path) -> bool:
         """Return whether the tree holds a file at `path`."""
-        return path in self.files
+        return self.real_path(path) in self.files
 
     def read_text(self, path: Path) -> str:
         """Return the content of the file at `path`, or raise as a missing file does."""
-        if path not in self.files:
+        real = self.real_path(path)
+        if real not in self.files:
             raise FileNotFoundError(path)
-        return self.files[path]
+        return self.files[real]
+
+    def real_path(self, path: Path) -> Path:
+        """Return `path` with a link of the tree replaced by its target."""
+        for link, target in self.links.items():
+            if path == link or link in path.parents:
+                return target / path.relative_to(link)
+        return path
 
 
 def _build(top: Path, tree: dict[str, str]) -> None:
@@ -82,12 +94,15 @@ def test_case(case: dict[str, Any], reader: str, tmp_path: Path) -> None:
         top = tmp_path.resolve()
         _build(top, case["tree"])
         (top / request["cwd"]).mkdir(parents=True, exist_ok=True)
+        for link, target in case.get("links", {}).items():
+            (top / link).symlink_to(top / target, target_is_directory=True)
         files = None
     else:
         top = MEMORY_TOP
         assert not top.exists()
         files = MemoryFileSystem(
-            {top / relative: content for relative, content in case["tree"].items()}
+            {top / relative: content for relative, content in case["tree"].items()},
+            {top / link: top / target for link, target in case.get("links", {}).items()},
         )
 
     def run() -> Discovery:

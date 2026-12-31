@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - The boundary test of a stacked tool, in Python and in TypeScript: the field `boundary` of `Tool`. The search of the root stops at the nearest folder whose configuration passes the test, so a nested project resolves to the same root inside a larger workspace and in a copy of its own.
 - The error code `crossed-boundary`: a root given by the option or by the variable `<NAME>_ROOT` lies above a boundary folder that holds the start.
 - Conformance cases for the boundaries, with the request field `boundary`.
+- The optional method of the port that returns a real path: `real_path` in Python, `realPath` in TypeScript. Both adapters of the local file system supply the method. The check of `crossed-boundary` compares the real paths of the given root and of the start, so that a root spelled through a symbolic link raises the error too. A port without the method compares the paths as spelled. Conformance cases with symbolic links use the case field `links`.
 
 ## [0.1.0] - 2026-12-07
 

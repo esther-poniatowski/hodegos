@@ -10,4 +10,9 @@ export interface FileSystem {
   isFile(path: string): Promise<boolean>;
   /** Return the content of the file at `path`, decoded as UTF-8. */
   readText(path: string): Promise<string>;
+  /**
+   * Return `path` with its symbolic links resolved. Optional: the discovery calls it only to decide
+   * whether a given root holds the start of the search, and compares the paths as spelled without it.
+   */
+  realPath?(path: string): Promise<string>;
 }

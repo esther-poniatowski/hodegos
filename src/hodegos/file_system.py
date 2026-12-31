@@ -10,10 +10,15 @@ FileSystem
     Read access to the files of a host, addressed by absolute paths.
 LocalFileSystem
     Adapter of the port to the local file system, the default of a discovery.
+
+An adapter may also define the method `real_path(path) -> Path`, which returns the path with its
+symbolic links resolved. The discovery calls it only to decide whether a given root holds the start
+of the search. An adapter without the method compares the paths as they are spelled.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Protocol
 
@@ -84,3 +89,7 @@ class LocalFileSystem:
     def read_text(self, path: Path) -> str:
         """Return the content of the local file at `path`, decoded as UTF-8."""
         return path.read_text(encoding="utf-8")
+
+    def real_path(self, path: Path) -> Path:
+        """Return `path` with the symbolic links of its existing part resolved."""
+        return Path(os.path.realpath(path))

@@ -3,7 +3,7 @@
 // from memory through the port, below a top absent from the disk. A case whose request reads
 // `pyproject.toml` is skipped, since the table of `pyproject.toml` is a place of Python tools only.
 
-import { access, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +39,7 @@ interface Case {
   name: string;
   description: string;
   tree: Record<string, string>;
+  links?: Record<string, string>;
   request?: Partial<Request>;
   expect: Expect;
 }
@@ -54,15 +55,31 @@ const document = parse(readFileSync(casesFile, "utf8")) as CasesDocument;
 /** Top of the trees served from memory, a folder absent from the disk. */
 const memoryTop = "/hodegos-memory-top";
 
-/** Adapter of the port serving the files of a tree held in memory. */
-function memoryFileSystem(top: string, tree: Record<string, string>): FileSystem {
+/** Adapter of the port serving the files of a tree held in memory; `links` maps link to target. */
+function memoryFileSystem(
+  top: string,
+  tree: Record<string, string>,
+  links: Record<string, string>,
+): FileSystem {
   const files = new Map(Object.entries(tree).map(([path, text]) => [posix.join(top, path), text]));
+  const targets = Object.entries(links).map(
+    ([link, target]) => [posix.join(top, link), posix.join(top, target)] as const,
+  );
+  const real = (path: string): string => {
+    for (const [link, target] of targets) {
+      if (path === link || path.startsWith(`${link}/`)) return target + path.slice(link.length);
+    }
+    return path;
+  };
   return {
     isFile(path: string): Promise<boolean> {
-      return Promise.resolve(files.has(path));
+      return Promise.resolve(files.has(real(path)));
+    },
+    realPath(path: string): Promise<string> {
+      return Promise.resolve(real(path));
     },
     readText(path: string): Promise<string> {
-      const text = files.get(path);
+      const text = files.get(real(path));
       return text === undefined
         ? Promise.reject(new Error(`no file at ${path}`))
         : Promise.resolve(text);
@@ -105,11 +122,14 @@ describe("conformance", () => {
       if (reader === "local") {
         top = await build(testCase.tree);
         await mkdir(join(top, request.cwd), { recursive: true });
+        for (const [link, target] of Object.entries(testCase.links ?? {})) {
+          await symlink(join(top, target), join(top, link), "dir");
+        }
         files = nodeFileSystem;
       } else {
         top = memoryTop;
         expect(await absent(top)).toBe(true);
-        files = memoryFileSystem(top, testCase.tree);
+        files = memoryFileSystem(top, testCase.tree, testCase.links ?? {});
       }
       const marker = request.boundary;
       const outcome = discover(

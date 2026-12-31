@@ -20,7 +20,7 @@ import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from hodegos.errors import DiscoveryError, ErrorCode
 from hodegos.file_system import FileSystem, LocalFileSystem
@@ -186,11 +186,17 @@ def _searched_root(tool: Tool, begin: Path, files: FileSystem) -> Path | None:
 
 
 def _check_given_root(tool: Tool, given: Path, begin: Path, files: FileSystem) -> None:
-    """Stop when a boundary folder lies between `begin` and a given root strictly above it."""
-    if given != begin and given not in begin.parents:
+    """Stop when a boundary folder lies between `begin` and a given root strictly above it.
+
+    The test compares the real paths of both folders when the port supplies them, so that a root
+    spelled through a symbolic link holds the start that its folder holds on disk.
+    """
+    real_given = _real_path(files, given)
+    real_begin = _real_path(files, begin)
+    if real_given != real_begin and real_given not in real_begin.parents:
         return
-    for folder in (begin, *begin.parents):
-        if folder == given:
+    for folder in (real_begin, *real_begin.parents):
+        if folder == real_given:
             return
         if _is_boundary(tool, _locations(tool, folder, files), files):
             raise DiscoveryError(
@@ -198,6 +204,12 @@ def _check_given_root(tool: Tool, given: Path, begin: Path, files: FileSystem) -
                 f"the root {given}, given by option or by {tool.variable}, lies above the "
                 f"boundary of {tool.name} at {folder}; give that folder as the root instead",
             )
+
+
+def _real_path(files: FileSystem, path: Path) -> Path:
+    """Return the real path of `path` through the optional method `real_path` of the port."""
+    resolve: Callable[[Path], Path] | None = getattr(files, "real_path", None)
+    return path if resolve is None else resolve(path)
 
 
 def _is_boundary(tool: Tool, found: list[Location], files: FileSystem) -> bool:

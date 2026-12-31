@@ -1,6 +1,6 @@
 // Adapter of the file system of Node, the only module of the package that imports Node.
 
-import { readFile, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 
 import type { FileSystem } from "./file-system.js";
 
@@ -15,5 +15,12 @@ export const nodeFileSystem: FileSystem = {
   },
   async readText(path: string): Promise<string> {
     return readFile(path, "utf8");
+  },
+  async realPath(path: string): Promise<string> {
+    try {
+      return await realpath(path);
+    } catch {
+      return path;
+    }
   },
 };

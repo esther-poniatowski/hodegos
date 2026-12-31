@@ -108,17 +108,22 @@ async function resolveRoot(
   return outermost ?? current;
 }
 
-/** Stop when a boundary folder lies between `begin` and a given root strictly above it. */
+/**
+ * Stop when a boundary folder lies between `begin` and a given root strictly above it. The test
+ * compares the real paths of both folders when the port supplies them, so that a root spelled
+ * through a symbolic link holds the start that its folder holds on disk.
+ */
 async function checkGivenRoot(
   tool: Tool,
   given: string,
   begin: string,
   files: FileSystem,
 ): Promise<void> {
-  const folders = selfAndParents(begin);
-  if (!folders.includes(given)) return;
+  const realGiven = await realPathOf(files, given);
+  const folders = selfAndParents(await realPathOf(files, begin));
+  if (!folders.includes(realGiven)) return;
   for (const folder of folders) {
-    if (folder === given) return;
+    if (folder === realGiven) return;
     if (await isBoundary(tool, await locations(tool, folder, files), files)) {
       throw new DiscoveryError(
         "crossed-boundary",
@@ -126,6 +131,11 @@ async function checkGivenRoot(
       );
     }
   }
+}
+
+/** Return the real path of `path` through the optional method `realPath` of the port. */
+async function realPathOf(files: FileSystem, path: string): Promise<string> {
+  return files.realPath === undefined ? path : files.realPath(path);
 }
 
 /** Return whether a file among `found` passes the boundary test of the tool. */
