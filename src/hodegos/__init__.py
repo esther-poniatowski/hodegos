@@ -21,6 +21,8 @@ Discovery
     Root of a command and the configuration that it reads.
 Location
     Configuration found for a tool.
+NamedPlace
+    Folder and configuration file bound by the place option.
 DiscoveryError
     Failure of a discovery, with its kind.
 ErrorCode
@@ -32,7 +34,7 @@ LocalFileSystem
 
 Functions
 ---------
-discover(tool, *, root, config, start, cwd, environ, files) -> Discovery
+discover(tool, *, root, config, places, start, cwd, environ, files) -> Discovery
     Resolve the root of a command and locate the configuration of the tool.
 info() -> str
     Format diagnostic information about the package and platform.
@@ -56,7 +58,7 @@ PackageNotFoundError
 from importlib.metadata import version, PackageNotFoundError
 import platform
 
-from hodegos.discovery import Discovery, Location, discover
+from hodegos.discovery import Discovery, Location, NamedPlace, discover
 from hodegos.errors import DiscoveryError, ErrorCode
 from hodegos.file_system import FileSystem, LocalFileSystem
 from hodegos.tool import Tool
@@ -75,6 +77,7 @@ __all__ = [
     "FileSystem",
     "LocalFileSystem",
     "Location",
+    "NamedPlace",
     "Tool",
     "discover",
     "info",

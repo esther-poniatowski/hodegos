@@ -2,18 +2,24 @@
 #
 # Each case builds `tree` below a top, then runs one request and compares the outcome with
 # `expect`. Every path of `tree`, `cwd` and `expect` is relative to the top; `start`, `root`,
-# `config` and the values of `environ` are relative to `cwd`, as a command line gives them. A value
-# of `tree` is the content of the file. `expect.table` is the table of the tool read from
-# `pyproject.toml`, and null for any other place. A case whose request sets `pyproject` runs in
+# `config`, both paths of each `places` entry and the values of `environ` are relative to `cwd`.
+# Each entry of `places` gives a `folder` and its `file`. A value of `tree` is the content of the file.
+# `expect.origin` is `place`, `named-place` or `option`, and null without a configuration.
+# `expect.stack` lists the `path` and `origin` of each configuration from the root to the start.
+# The stack is empty for a tool without stacking.
+# `expect.table` is the table of the tool read from `pyproject.toml`, and null for any other place.
+# A case whose request sets `pyproject` runs in
 # Python only, since the TypeScript implementation serves tools written in TypeScript. A request
 # that sets `boundary` gives the tool a boundary test, which holds for a configuration file whose
-# text contains the value of `boundary`. A case may set `links`, which maps the path of each
+# text contains the value of `boundary`. With `no_boundary_call: true`, any call to the test fails
+# the case. A case may set `links`, which maps the path of each
 # symbolic link to the folder that it names, both relative to the top.
 #
 # Each runner runs every case twice. The first run builds the tree in an empty temporary folder and
 # reads it through the local file system. The second run serves the tree from memory through the
 # port of the files, below a top absent from the disk, so that a case expecting a file fails when a
-# read bypasses the port.
+# read bypasses the port. A case with `lexical: true` omits the optional real-path method in both
+# runs. The port still follows links when reading files.
 #
 # The tool name `probe` keeps the search above the top from meeting a real configuration file.
 
@@ -29,6 +35,7 @@ defaults:
     start: null
     root: null
     config: null
+    places: []
     environ: {}
     boundary: null
 
@@ -41,13 +48,13 @@ cases:
       project/probe.yml: "key: value\n"
       project/notes/a.md: ""
     request: {cwd: project/notes}
-    expect: {root: project, configuration: project/probe.yml, table: null}
+    expect: {root: project, configuration: project/probe.yml, table: null, origin: place, stack: []}
 
   - name: dot-config
     description: the file in the folder .config of the root is found
     tree:
       project/.config/probe.yml: ""
-    expect: {root: project, configuration: project/.config/probe.yml, table: null}
+    expect: {root: project, configuration: project/.config/probe.yml, table: null, origin: place, stack: []}
 
   - name: config-folder
     description: the file in the folder config of the root is found
@@ -55,7 +62,7 @@ cases:
       project/config/probe.yml: ""
       project/docs/a.md: ""
     request: {cwd: project/docs}
-    expect: {root: project, configuration: project/config/probe.yml, table: null}
+    expect: {root: project, configuration: project/config/probe.yml, table: null, origin: place, stack: []}
 
   - name: config-folder-of-other-tools
     description: a folder config holding only the files of other tools holds no configuration
@@ -65,32 +72,32 @@ cases:
       project/sub/config/other.yml: ""
       project/sub/a.md: ""
     request: {cwd: project/sub}
-    expect: {root: project, configuration: project/probe.yml, table: null}
+    expect: {root: project, configuration: project/probe.yml, table: null, origin: place, stack: []}
 
   - name: config-subfolder-not-searched
     description: a folder below config is not searched, whatever its name
     tree:
       project/config/tools/probe.yml: ""
-    expect: {root: project, configuration: null, table: null}
+    expect: {root: project, configuration: null, table: null, origin: null, stack: []}
 
   - name: second-extension
     description: each extension that the tool admits is searched
     tree:
       project/probe.toml: ""
     request: {extensions: [yml, toml]}
-    expect: {root: project, configuration: project/probe.toml, table: null}
+    expect: {root: project, configuration: project/probe.toml, table: null, origin: place, stack: []}
 
   - name: other-extension-ignored
     description: an extension that the tool does not admit is not searched
     tree:
       project/probe.toml: ""
-    expect: {root: project, configuration: null, table: null}
+    expect: {root: project, configuration: null, table: null, origin: null, stack: []}
 
   - name: folder-named-like-the-file
     description: a folder bearing the name of the file is not a configuration
     tree:
       project/probe.yml/a.txt: ""
-    expect: {root: project, configuration: null, table: null}
+    expect: {root: project, configuration: null, table: null, origin: null, stack: []}
 
   # --- The table of pyproject.toml ----------------------------------------------------------------
 
@@ -100,20 +107,20 @@ cases:
       project/pyproject.toml: "[project]\nname = \"x\"\n\n[tool.probe]\nkey = \"value\"\n"
       project/src/a.py: ""
     request: {pyproject: true, cwd: project/src}
-    expect: {root: project, configuration: project/pyproject.toml, table: {key: value}}
+    expect: {root: project, configuration: project/pyproject.toml, table: {key: value}, origin: place, stack: []}
 
   - name: pyproject-without-table
     description: a pyproject.toml without the table of the tool is not a configuration
     tree:
       project/pyproject.toml: "[tool.other]\nkey = 1\n"
     request: {pyproject: true}
-    expect: {root: project, configuration: null, table: null}
+    expect: {root: project, configuration: null, table: null, origin: null, stack: []}
 
   - name: pyproject-not-read
     description: a tool that does not read pyproject.toml ignores its table
     tree:
       project/pyproject.toml: "[tool.probe]\nkey = 1\n"
-    expect: {root: project, configuration: null, table: null}
+    expect: {root: project, configuration: null, table: null, origin: null, stack: []}
 
   - name: pyproject-invalid
     description: a pyproject.toml that does not parse is reported
@@ -176,7 +183,7 @@ cases:
     tree:
       project/notes/a.md: ""
     request: {cwd: project/notes}
-    expect: {root: project/notes, configuration: null, table: null}
+    expect: {root: project/notes, configuration: null, table: null, origin: null, stack: []}
 
   - name: nearest-ancestor
     description: the nearest folder holding a configuration is the root
@@ -185,7 +192,7 @@ cases:
       project/sub/probe.yml: ""
       project/sub/deep/a.md: ""
     request: {cwd: project/sub/deep}
-    expect: {root: project/sub, configuration: project/sub/probe.yml, table: null}
+    expect: {root: project/sub, configuration: project/sub/probe.yml, table: null, origin: place, stack: []}
 
   - name: stacked-outermost
     description: a tool that stacks one file per folder takes the outermost folder
@@ -194,7 +201,7 @@ cases:
       project/sub/probe.yml: ""
       project/sub/deep/a.md: ""
     request: {cwd: project/sub/deep, stacked: true}
-    expect: {root: project, configuration: project/probe.yml, table: null}
+    expect: {root: project, configuration: project/probe.yml, table: null, origin: place, stack: [{path: project/probe.yml, origin: place}, {path: project/sub/probe.yml, origin: place}]}
 
   - name: ancestor-found-through-config
     description: the search of the root also finds a file in the folder config
@@ -202,7 +209,7 @@ cases:
       project/config/probe.yml: ""
       project/a/b/c.md: ""
     request: {cwd: project/a/b}
-    expect: {root: project, configuration: project/config/probe.yml, table: null}
+    expect: {root: project, configuration: project/config/probe.yml, table: null, origin: place, stack: []}
 
   - name: ancestor-pyproject-invalid
     description: an invalid pyproject.toml met by the search of the root is reported
@@ -219,7 +226,7 @@ cases:
       project/probe.yml: ""
       project/a/b.md: ""
     request: {pyproject: true, cwd: project/a}
-    expect: {root: project, configuration: project/probe.yml, table: null}
+    expect: {root: project, configuration: project/probe.yml, table: null, origin: place, stack: []}
 
   - name: stacked-search-reads-every-folder
     description: the search of a stacked tool reads every folder up to the top
@@ -236,7 +243,7 @@ cases:
       project/probe.yml: ""
       other/probe.yml: ""
     request: {root: ../other}
-    expect: {root: other, configuration: other/probe.yml, table: null}
+    expect: {root: other, configuration: other/probe.yml, table: null, origin: place, stack: []}
 
   - name: root-option-without-configuration
     description: a root given by option may hold no configuration
@@ -244,7 +251,7 @@ cases:
       project/probe.yml: ""
       other/a.md: ""
     request: {root: ../other}
-    expect: {root: other, configuration: null, table: null}
+    expect: {root: other, configuration: null, table: null, origin: null, stack: []}
 
   - name: root-variable
     description: the variable <TOOL>_ROOT names the root when no option does
@@ -252,7 +259,7 @@ cases:
       project/probe.yml: ""
       other/probe.yml: ""
     request: {environ: {PROBE_ROOT: ../other}}
-    expect: {root: other, configuration: other/probe.yml, table: null}
+    expect: {root: other, configuration: other/probe.yml, table: null, origin: place, stack: []}
 
   - name: root-option-over-variable
     description: the root option wins over the variable
@@ -261,14 +268,14 @@ cases:
       other/probe.yml: ""
       third/probe.yml: ""
     request: {root: ../third, environ: {PROBE_ROOT: ../other}}
-    expect: {root: third, configuration: third/probe.yml, table: null}
+    expect: {root: third, configuration: third/probe.yml, table: null, origin: place, stack: []}
 
   - name: root-variable-empty
     description: an empty variable counts as unset
     tree:
       project/probe.yml: ""
     request: {environ: {PROBE_ROOT: ""}}
-    expect: {root: project, configuration: project/probe.yml, table: null}
+    expect: {root: project, configuration: project/probe.yml, table: null, origin: place, stack: []}
 
   - name: root-variable-hyphen
     description: a hyphen of the tool name becomes an underscore in the variable
@@ -276,7 +283,7 @@ cases:
       project/a.md: ""
       other/probe-tool.yml: ""
     request: {tool: probe-tool, environ: {PROBE_TOOL_ROOT: ../other}}
-    expect: {root: other, configuration: other/probe-tool.yml, table: null}
+    expect: {root: other, configuration: other/probe-tool.yml, table: null, origin: place, stack: []}
 
   # --- The start of the search --------------------------------------------------------------------
 
@@ -287,7 +294,7 @@ cases:
       project/src/probe.yml: ""
       project/src/lib/a.py: ""
     request: {start: src/lib}
-    expect: {root: project/src, configuration: project/src/probe.yml, table: null}
+    expect: {root: project/src, configuration: project/src/probe.yml, table: null, origin: place, stack: []}
 
   - name: start-above-current
     description: the search of the root begins at the start, above the current folder
@@ -295,7 +302,7 @@ cases:
       project/probe.yml: ""
       project/build/probe.yml: ""
     request: {cwd: project/build, start: ..}
-    expect: {root: project, configuration: project/probe.yml, table: null}
+    expect: {root: project, configuration: project/probe.yml, table: null, origin: place, stack: []}
 
   - name: start-fallback-is-current
     description: without a configuration above the start, the root is the current folder
@@ -303,7 +310,7 @@ cases:
       project/a.md: ""
       elsewhere/src/a.py: ""
     request: {start: ../elsewhere/src}
-    expect: {root: project, configuration: null, table: null}
+    expect: {root: project, configuration: null, table: null, origin: null, stack: []}
 
   - name: start-below-with-root-option
     description: the root option resolves against the current folder, not against the start
@@ -312,7 +319,7 @@ cases:
       project/other/probe.yml: ""
       project/src/a.py: ""
     request: {start: src, root: ../other}
-    expect: {root: other, configuration: other/probe.yml, table: null}
+    expect: {root: other, configuration: other/probe.yml, table: null, origin: place, stack: []}
 
   - name: start-below-with-root-variable
     description: the variable resolves against the current folder, not against the start
@@ -321,7 +328,7 @@ cases:
       project/other/probe.yml: ""
       project/src/a.py: ""
     request: {start: src, environ: {PROBE_ROOT: ../other}}
-    expect: {root: other, configuration: other/probe.yml, table: null}
+    expect: {root: other, configuration: other/probe.yml, table: null, origin: place, stack: []}
 
   - name: start-above-with-root-option
     description: a start above the current folder leaves the root option to the current folder
@@ -329,7 +336,7 @@ cases:
       project/other/probe.yml: ""
       project/build/other/probe.yml: ""
     request: {cwd: project/build, start: .., root: other}
-    expect: {root: project/build/other, configuration: project/build/other/probe.yml, table: null}
+    expect: {root: project/build/other, configuration: project/build/other/probe.yml, table: null, origin: place, stack: []}
 
   - name: start-above-with-root-variable
     description: a start above the current folder leaves the variable to the current folder
@@ -337,7 +344,7 @@ cases:
       project/other/probe.yml: ""
       project/build/other/probe.yml: ""
     request: {cwd: project/build, start: .., environ: {PROBE_ROOT: other}}
-    expect: {root: project/build/other, configuration: project/build/other/probe.yml, table: null}
+    expect: {root: project/build/other, configuration: project/build/other/probe.yml, table: null, origin: place, stack: []}
 
   - name: start-stacked
     description: the search of a stacked tool begins at the start, and takes the outermost folder
@@ -346,7 +353,7 @@ cases:
       project/src/probe.yml: ""
       elsewhere/a.md: ""
     request: {cwd: elsewhere, start: ../project/src, stacked: true}
-    expect: {root: project, configuration: project/probe.yml, table: null}
+    expect: {root: project, configuration: project/probe.yml, table: null, origin: place, stack: [{path: project/probe.yml, origin: place}, {path: project/src/probe.yml, origin: place}]}
 
   - name: start-with-config-option
     description: the configuration option resolves against the current folder, not the start
@@ -354,7 +361,7 @@ cases:
       project/probe.yml: ""
       project/src/probe.yml: ""
     request: {start: src, config: probe.yml}
-    expect: {root: project/src, configuration: project/probe.yml, table: null}
+    expect: {root: project/src, configuration: project/probe.yml, table: null, origin: option, stack: []}
 
   # --- Boundaries of a stacked tool ---------------------------------------------------------------
 
@@ -365,7 +372,7 @@ cases:
       project/nested/probe.yml: "root: true\n"
       project/nested/sub/a.md: ""
     request: {cwd: project/nested/sub, stacked: true, boundary: "root: true"}
-    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null}
+    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null, origin: place, stack: [{path: project/nested/probe.yml, origin: place}]}
 
   - name: boundary-absent-outermost
     description: without a file that passes the boundary test, a stacked tool takes the outermost folder
@@ -374,7 +381,7 @@ cases:
       project/nested/probe.yml: "key: value\n"
       project/nested/sub/a.md: ""
     request: {cwd: project/nested/sub, stacked: true, boundary: "root: true"}
-    expect: {root: project, configuration: project/probe.yml, table: null}
+    expect: {root: project, configuration: project/probe.yml, table: null, origin: place, stack: [{path: project/probe.yml, origin: place}, {path: project/nested/probe.yml, origin: place}]}
 
   - name: boundary-nearest-of-two
     description: of two nested boundaries, the search takes the nearest
@@ -383,7 +390,7 @@ cases:
       project/nested/probe.yml: "root: true\n"
       project/nested/sub/a.md: ""
     request: {cwd: project/nested/sub, stacked: true, boundary: "root: true"}
-    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null}
+    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null, origin: place, stack: [{path: project/nested/probe.yml, origin: place}]}
 
   - name: boundary-overlay-below
     description: a file below the boundary stays an overlay, and the boundary folder is the root
@@ -392,7 +399,7 @@ cases:
       project/nested/probe.yml: "root: true\n"
       project/nested/sub/probe.yml: ""
     request: {cwd: project/nested/sub, stacked: true, boundary: "root: true"}
-    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null}
+    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null, origin: place, stack: [{path: project/nested/probe.yml, origin: place}, {path: project/nested/sub/probe.yml, origin: place}]}
 
   - name: boundary-in-config-folder
     description: the boundary test reads the file of any place, such as the folder config
@@ -401,7 +408,7 @@ cases:
       project/nested/config/probe.yml: "root: true\n"
       project/nested/sub/a.md: ""
     request: {cwd: project/nested/sub, stacked: true, boundary: "root: true"}
-    expect: {root: project/nested, configuration: project/nested/config/probe.yml, table: null}
+    expect: {root: project/nested, configuration: project/nested/config/probe.yml, table: null, origin: place, stack: [{path: project/nested/config/probe.yml, origin: place}]}
 
   - name: boundary-from-start
     description: the search for a boundary begins at the start
@@ -410,7 +417,7 @@ cases:
       project/nested/probe.yml: "root: true\n"
       project/nested/src/a.md: ""
     request: {cwd: project, start: nested/src, stacked: true, boundary: "root: true"}
-    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null}
+    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null, origin: place, stack: [{path: project/nested/probe.yml, origin: place}]}
 
   - name: boundary-crossed-by-option
     description: a root option above a boundary that holds the start is an error
@@ -440,6 +447,13 @@ cases:
     request: {cwd: project/nested/sub, environ: {PROBE_ROOT: ../../../alias}, stacked: true, boundary: "root: true"}
     expect: {error: crossed-boundary}
 
+  - name: boundary-link-missing-descendant
+    description: the existing prefix of the start resolves through the link to the boundary
+    tree: {project/nested/probe.yml: "root = true"}
+    links: {alias: project}
+    request: {start: ../alias/nested/absent/deep, root: ., stacked: true, boundary: "root = true"}
+    expect: {error: crossed-boundary}
+
   - name: boundary-link-elsewhere
     description: a root variable spelled through a link to a folder that does not hold the start is accepted
     tree:
@@ -449,7 +463,7 @@ cases:
       other/probe.yml: ""
     links: {alias: other}
     request: {cwd: project/nested/sub, environ: {PROBE_ROOT: ../../../alias}, stacked: true, boundary: "root: true"}
-    expect: {root: alias, configuration: alias/probe.yml, table: null}
+    expect: {root: alias, configuration: alias/probe.yml, table: null, origin: place, stack: [{path: alias/probe.yml, origin: place}]}
 
   - name: boundary-given-root-at-boundary
     description: a root option that names the boundary folder itself is accepted
@@ -458,7 +472,7 @@ cases:
       project/nested/probe.yml: "root: true\n"
       project/nested/sub/a.md: ""
     request: {cwd: project/nested/sub, root: .., stacked: true, boundary: "root: true"}
-    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null}
+    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null, origin: place, stack: [{path: project/nested/probe.yml, origin: place}]}
 
   - name: boundary-given-root-elsewhere
     description: a root option that does not hold the start crosses no boundary
@@ -468,7 +482,7 @@ cases:
       project/nested/sub/a.md: ""
       other/probe.yml: ""
     request: {cwd: project/nested/sub, root: ../../../other, stacked: true, boundary: "root: true"}
-    expect: {root: other, configuration: other/probe.yml, table: null}
+    expect: {root: other, configuration: other/probe.yml, table: null, origin: place, stack: [{path: other/probe.yml, origin: place}]}
 
   - name: boundary-crossed-from-depth
     description: a given root crosses a boundary that lies several folders above the start
@@ -487,7 +501,7 @@ cases:
       project/probe.yml: ""
       elsewhere/custom.yml: ""
     request: {config: ../elsewhere/custom.yml}
-    expect: {root: project, configuration: elsewhere/custom.yml, table: null}
+    expect: {root: project, configuration: elsewhere/custom.yml, table: null, origin: option, stack: []}
 
   - name: config-option-skips-competition
     description: the configuration option is read even where two places compete
@@ -495,7 +509,7 @@ cases:
       project/probe.yml: ""
       project/.config/probe.yml: ""
     request: {config: probe.yml}
-    expect: {root: project, configuration: project/probe.yml, table: null}
+    expect: {root: project, configuration: project/probe.yml, table: null, origin: option, stack: []}
 
   - name: config-option-missing
     description: a configuration option that names no file is an error
@@ -503,6 +517,265 @@ cases:
       project/a.md: ""
     request: {config: absent.yml}
     expect: {error: missing-config}
+
+  # --- Named places -------------------------------------------------------------------------------
+
+  - name: named-outer-current
+    description: the outer folder holds only the named file
+    tree: {workspace/settings/main.yml: "", workspace/docs/a.md: ""}
+    request: {cwd: workspace, stacked: true, places: [{folder: ., file: settings/main.yml}]}
+    expect: {root: workspace, configuration: workspace/settings/main.yml, table: null, origin: named-place, stack: [{path: workspace/settings/main.yml, origin: named-place}]}
+
+  - name: named-outer-document
+    description: the folder of the document reaches the named outer folder
+    tree: {workspace/settings/main.yml: "", workspace/docs/a.md: ""}
+    request: {cwd: workspace/docs, stacked: true, places: [{folder: .., file: ../settings/main.yml}]}
+    expect: {root: workspace, configuration: workspace/settings/main.yml, table: null, origin: named-place, stack: [{path: workspace/settings/main.yml, origin: named-place}]}
+
+  - name: named-outer-elsewhere
+    description: both paths resolve against the current folder outside the workspace
+    tree: {workspace/settings/main.yml: "", workspace/docs/a.md: ""}
+    request: {cwd: elsewhere, start: ../workspace/docs, stacked: true, places: [{folder: ../workspace, file: ../workspace/settings/main.yml}]}
+    expect: {root: workspace, configuration: workspace/settings/main.yml, table: null, origin: named-place, stack: [{path: workspace/settings/main.yml, origin: named-place}]}
+
+  - name: named-outer-nested-boundary
+    description: the nested boundary excludes the named file above it
+    tree: {settings/main.yml: "", project/nested/probe.yml: "root = true", project/nested/docs/a.md: ""}
+    request: {start: nested/docs, stacked: true, boundary: "root = true", places: [{folder: ., file: ../settings/main.yml}]}
+    expect: {root: project/nested, configuration: project/nested/probe.yml, table: null, origin: place, stack: [{path: project/nested/probe.yml, origin: place}]}
+
+  - name: named-outer-nested-overlay
+    description: a nested folder without a boundary contributes an overlay
+    tree: {settings/main.yml: "", project/nested/probe.yml: "", project/nested/docs/a.md: ""}
+    request: {start: nested/docs, stacked: true, boundary: "root = true", places: [{folder: ., file: ../settings/main.yml}]}
+    expect: {root: project, configuration: settings/main.yml, table: null, origin: named-place, stack: [{path: settings/main.yml, origin: named-place}, {path: project/nested/probe.yml, origin: place}]}
+
+  - name: named-outer-overlay
+    description: the stack includes an overlay at the start outside the nested project
+    tree: {settings/main.yml: "", project/nested/probe.yml: "root = true", project/docs/probe.yml: ""}
+    request: {start: docs, stacked: true, boundary: "root = true", places: [{folder: ., file: ../settings/main.yml}]}
+    expect: {root: project, configuration: settings/main.yml, table: null, origin: named-place, stack: [{path: settings/main.yml, origin: named-place}, {path: project/docs/probe.yml, origin: place}]}
+
+  - name: named-boundary
+    description: the named file passes the boundary test below an ordinary place
+    tree: {project/probe.yml: "", project/sub/docs/a.md: "", settings/inner.yml: "root = true"}
+    request: {start: sub/docs, stacked: true, boundary: "root = true", places: [{folder: sub, file: ../settings/inner.yml}]}
+    expect: {root: project/sub, configuration: settings/inner.yml, table: null, origin: named-place, stack: [{path: settings/inner.yml, origin: named-place}]}
+
+  - name: named-competition
+    description: the named file competes with the file of the boundary
+    tree: {project/sub/probe.yml: "root = true", settings/inner.yml: ""}
+    request: {start: sub, stacked: true, boundary: "root = true", places: [{folder: sub, file: ../settings/inner.yml}]}
+    expect: {error: competing-places}
+
+  - name: named-competition-before-boundary
+    description: competing files stop the search before the boundary test reads either file
+    tree: {project/probe.yml: "", settings/inner.yml: "root = true"}
+    no_boundary_call: true
+    request: {stacked: true, boundary: "root = true", places: [{folder: ., file: ../settings/inner.yml}]}
+    expect: {error: competing-places}
+
+  - name: named-competition-under-given-root
+    description: competition below a given root takes precedence over a crossed boundary
+    tree: {project/sub/probe.yml: "root = true", settings/inner.yml: ""}
+    no_boundary_call: true
+    request: {start: sub, root: ., stacked: true, boundary: "root = true", places: [{folder: sub, file: ../settings/inner.yml}]}
+    expect: {error: competing-places}
+
+  - name: named-overlay-competition
+    description: the stack rejects competing places below its root
+    tree: {project/probe.yml: "", project/sub/config/probe.yml: "", settings/inner.yml: ""}
+    request: {start: sub, stacked: true, places: [{folder: sub, file: ../settings/inner.yml}]}
+    expect: {error: competing-places}
+
+  - name: named-off-path
+    description: the named folder outside the search contributes no configuration
+    tree: {settings/main.yml: "", project/docs/a.md: "", other/a.md: ""}
+    request: {start: docs, stacked: true, places: [{folder: ../other, file: ../settings/main.yml}]}
+    expect: {root: project, configuration: null, table: null, origin: null, stack: []}
+
+  - name: named-off-path-current
+    description: the fallback to the current folder does not activate a place outside the search
+    tree: {settings/main.yml: "", other/a.md: ""}
+    request: {start: ../other, stacked: true, places: [{folder: ., file: ../settings/main.yml}]}
+    expect: {root: project, configuration: null, table: null, origin: null, stack: []}
+
+  - name: named-missing
+    description: a folder bearing the name of the file is no regular file
+    tree: {settings/main.yml/a.md: ""}
+    request: {places: [{folder: ., file: ../settings/main.yml}]}
+    expect: {error: missing-config}
+
+  - name: named-missing-off-path
+    description: the discovery checks a missing file even outside the search
+    tree: {project/probe.yml: ""}
+    request: {places: [{folder: ../other, file: ../missing.yml}]}
+    expect: {error: missing-config}
+
+  - name: named-link
+    description: the named folder matches through a link and the file keeps its spelling
+    tree: {project/docs/a.md: "", project/settings/main.yml: ""}
+    links: {alias: project}
+    request: {start: docs, stacked: true, places: [{folder: ../alias, file: ../alias/settings/main.yml}]}
+    expect: {root: project, configuration: alias/settings/main.yml, table: null, origin: named-place, stack: [{path: alias/settings/main.yml, origin: named-place}]}
+
+  - name: named-link-missing-folder
+    description: a missing folder below a link matches the same folder below its target
+    tree: {project/docs/a.md: "", settings/main.yml: ""}
+    links: {alias: project}
+    request: {start: missing/deep, places: [{folder: ../alias/missing, file: ../settings/main.yml}]}
+    expect: {root: project/missing, configuration: settings/main.yml, table: null, origin: named-place, stack: []}
+
+  - name: named-link-lexical
+    description: a port without real paths compares the folder spellings
+    tree: {project/docs/a.md: "", project/settings/main.yml: ""}
+    links: {alias: project}
+    lexical: true
+    request: {start: docs, stacked: true, places: [{folder: ../alias, file: ../alias/settings/main.yml}]}
+    expect: {root: project, configuration: null, table: null, origin: null, stack: []}
+
+  - name: named-root-option
+    description: the root option selects the named folder and the stack includes its overlay
+    tree: {settings/main.yml: "", project/docs/probe.yml: ""}
+    request: {start: docs, root: ., stacked: true, places: [{folder: ., file: ../settings/main.yml}]}
+    expect: {root: project, configuration: settings/main.yml, table: null, origin: named-place, stack: [{path: settings/main.yml, origin: named-place}, {path: project/docs/probe.yml, origin: place}]}
+
+  - name: named-root-variable
+    description: the root variable selects the named boundary itself
+    tree: {settings/main.yml: "root = true", project/docs/a.md: ""}
+    request: {start: docs, environ: {PROBE_ROOT: .}, stacked: true, boundary: "root = true", places: [{folder: ., file: ../settings/main.yml}]}
+    expect: {root: project, configuration: settings/main.yml, table: null, origin: named-place, stack: [{path: settings/main.yml, origin: named-place}]}
+
+  - name: named-crossed-by-option
+    description: the root option lies above a named boundary
+    tree: {settings/inner.yml: "root = true", project/sub/docs/a.md: ""}
+    request: {start: sub/docs, root: ., stacked: true, boundary: "root = true", places: [{folder: sub, file: ../settings/inner.yml}]}
+    expect: {error: crossed-boundary}
+
+  - name: named-crossed-by-variable
+    description: the root variable lies above a boundary below the named root
+    tree: {settings/main.yml: "", project/sub/probe.yml: "root = true"}
+    request: {start: sub, environ: {PROBE_ROOT: .}, stacked: true, boundary: "root = true", places: [{folder: ., file: ../settings/main.yml}]}
+    expect: {error: crossed-boundary}
+
+  - name: named-nearest
+    description: a tool without stacking takes the nearest named folder
+    tree: {project/probe.yml: "", settings/inner.yml: "", project/sub/docs/a.md: ""}
+    request: {start: sub/docs, places: [{folder: sub, file: ../settings/inner.yml}]}
+    expect: {root: project/sub, configuration: settings/inner.yml, table: null, origin: named-place, stack: []}
+
+  - name: named-pyproject-competition
+    description: the table of pyproject.toml competes with a named file
+    tree: {project/pyproject.toml: "[tool.probe]\nkey = 1\n", settings/main.yml: ""}
+    request: {pyproject: true, places: [{folder: ., file: ../settings/main.yml}]}
+    expect: {error: competing-places}
+
+  - name: named-duplicate
+    description: two bindings of one folder are invalid
+    tree: {settings/main.yml: "", settings/other.yml: ""}
+    request: {places: [{folder: ., file: ../settings/main.yml}, {folder: ../project, file: ../settings/other.yml}]}
+    expect: {error: invalid-request}
+
+  - name: named-duplicate-link
+    description: a link and its target name the same folder
+    tree: {settings/main.yml: "", settings/other.yml: ""}
+    links: {alias: project}
+    request: {places: [{folder: ., file: ../settings/main.yml}, {folder: ../alias, file: ../settings/other.yml}]}
+    expect: {error: invalid-request}
+
+  - name: named-standard-place
+    description: a file at a place of its own folder cannot be named again
+    tree: {project/.config/probe.yml: ""}
+    request: {places: [{folder: ., file: .config/probe.yml}]}
+    expect: {error: invalid-request}
+
+  - name: named-extension
+    description: the tool admits no such extension
+    tree: {settings/main.toml: ""}
+    request: {places: [{folder: ., file: ../settings/main.toml}]}
+    expect: {error: invalid-request}
+
+  - name: named-pyproject
+    description: the name pyproject.toml is reserved even for a tool that admits toml
+    tree: {settings/pyproject.toml: ""}
+    request: {extensions: [toml], places: [{folder: ., file: ../settings/pyproject.toml}]}
+    expect: {error: invalid-request}
+
+  - name: named-with-config
+    description: the place option excludes the configuration option
+    tree: {settings/main.yml: "", settings/other.yml: ""}
+    request: {config: ../settings/other.yml, places: [{folder: ., file: ../settings/main.yml}]}
+    expect: {error: invalid-request}
+
+  # --- The stack ----------------------------------------------------------------------------------
+
+  - name: stack-several-named
+    description: the stack follows folder order from root to start across gaps
+    tree: {settings/main.yml: "", settings/inner.toml: "", project/sub/docs/probe.yml: ""}
+    request: {start: sub/docs, stacked: true, extensions: [yml, toml], places: [{folder: sub, file: ../settings/inner.toml}, {folder: ., file: ../settings/main.yml}]}
+    expect: {root: project, configuration: settings/main.yml, table: null, origin: named-place, stack: [{path: settings/main.yml, origin: named-place}, {path: settings/inner.toml, origin: named-place}, {path: project/sub/docs/probe.yml, origin: place}]}
+
+  - name: stack-config-option
+    description: the option replaces the root file and leaves the overlay in the stack
+    tree: {project/probe.yml: "", project/sub/probe.yml: "", settings/main.yml: "root = true"}
+    request: {start: sub, stacked: true, boundary: "root = true", config: ../settings/main.yml}
+    expect: {root: project, configuration: settings/main.yml, table: null, origin: option, stack: [{path: settings/main.yml, origin: option}, {path: project/sub/probe.yml, origin: place}]}
+
+  - name: stack-option-competing-root
+    description: the option replaces both places of the root while the overlay remains
+    tree: {project/probe.yml: "", project/config/probe.yml: "", project/sub/probe.yml: "", settings/main.yml: ""}
+    request: {start: sub, stacked: true, config: ../settings/main.yml}
+    expect: {root: project, configuration: settings/main.yml, table: null, origin: option, stack: [{path: settings/main.yml, origin: option}, {path: project/sub/probe.yml, origin: place}]}
+
+  - name: stack-option-competing-root-with-test
+    description: the option replaces competing root files without testing either file
+    tree: {project/probe.yml: "", project/config/probe.yml: "root = true", settings/main.yml: ""}
+    no_boundary_call: true
+    request: {stacked: true, boundary: "root = true", config: ../settings/main.yml}
+    expect: {root: project, configuration: settings/main.yml, table: null, origin: option, stack: [{path: settings/main.yml, origin: option}]}
+
+  - name: stack-option-competing-overlay
+    description: the option does not suppress competition below the root
+    tree: {project/probe.yml: "", project/sub/probe.yml: "", project/sub/config/probe.yml: "", settings/main.yml: ""}
+    request: {start: sub, stacked: true, boundary: "root = true", config: ../settings/main.yml}
+    expect: {error: competing-places}
+
+  - name: stack-linked-start
+    description: a given root holds a linked start and the overlay keeps the spelling of the start
+    tree: {project/probe.yml: "", project/sub/probe.yml: ""}
+    links: {alias: project}
+    request: {start: ../alias/sub, root: ., stacked: true}
+    expect: {root: project, configuration: project/probe.yml, table: null, origin: place, stack: [{path: project/probe.yml, origin: place}, {path: alias/sub/probe.yml, origin: place}]}
+
+  - name: stack-pyproject
+    description: the root entry includes the table of the outcome
+    tree: {project/pyproject.toml: "[tool.probe]\nkey = 1\n", project/sub/probe.yml: ""}
+    request: {start: sub, stacked: true, pyproject: true}
+    expect: {root: project, configuration: project/pyproject.toml, table: {key: 1}, origin: place, stack: [{path: project/pyproject.toml, origin: place}, {path: project/sub/probe.yml, origin: place}]}
+
+  - name: stack-option-elsewhere
+    description: a root outside the start contributes the option alone
+    tree: {project/probe.yml: "", settings/main.yml: ""}
+    request: {root: ../other, stacked: true, config: ../settings/main.yml}
+    expect: {root: other, configuration: settings/main.yml, table: null, origin: option, stack: [{path: settings/main.yml, origin: option}]}
+
+  - name: stack-empty-root
+    description: the stack includes the overlay below a given root without a configuration
+    tree: {project/sub/probe.yml: ""}
+    request: {start: sub, root: ., stacked: true}
+    expect: {root: project, configuration: null, table: null, origin: null, stack: [{path: project/sub/probe.yml, origin: place}]}
+
+  - name: stack-competing-overlay
+    description: two places compete below the given root even without a boundary test
+    tree: {project/probe.yml: "", project/sub/probe.yml: "", project/sub/config/probe.yml: ""}
+    request: {start: sub, root: ., stacked: true}
+    expect: {error: competing-places}
+
+  - name: stack-option-boundary
+    description: the configuration option takes no part in the boundary test
+    tree: {project/probe.yml: "", project/sub/probe.yml: "root = true", settings/main.yml: ""}
+    request: {start: sub, root: ., stacked: true, boundary: "root = true", config: ../settings/main.yml}
+    expect: {error: crossed-boundary}
 
   # --- Invalid requests ---------------------------------------------------------------------------
 

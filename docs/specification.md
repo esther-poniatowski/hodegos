@@ -34,7 +34,22 @@ Each folder holds the following places of the configuration of a tool, searched 
 
 Two places holding a configuration are an error, so the order fixes only the order of the places named by that error. A file place holds a configuration when its path names a regular file, and a folder bearing the name of the file holds none. Therefore, a subfolder `config/` holding only the files of other tools holds no configuration of the tool. The table of `pyproject.toml` holds a configuration when `pyproject.toml` holds the table. A `pyproject.toml` that does not parse is an `invalid-pyproject`.
 
-A configuration kept in another folder, such as `config/tools/`, is named by the configuration option of the tool. Hodegos reads no file that lists further places. ^other-folders
+A configuration outside those places may be named by either of two options. The configuration option selects a file for the root. The place option binds a file to a folder. ^other-folders
+
+## Named places
+
+A named place binds one folder to one file. The place option may give one or more such pairs. Both paths resolve against the current folder. No variable of the environment gives a named place. ^named-places
+
+The named place follows the other places of the folder. The named place takes part in every rule that reads those places. The folder is matched by its real path when the port supplies one, and by its lexical path otherwise. The named file keeps its lexical path.
+
+Each named file must be a regular file. If its path names no regular file, the discovery stops with `missing-config` even outside the search. A valid named place outside the search configures no root. Such a place raises no error.
+
+The request fails with `invalid-request` under any of these conditions:
+
+- The same folder has two named places.
+- The named file is already a place of its folder.
+- The named file has no extension admitted by the tool.
+- The named file is called `pyproject.toml`.
 
 ## The root
 
@@ -42,16 +57,20 @@ The root of a command is the first answer of: ^root
 
 1. the root option, resolved against the current folder;
 2. the variable `<NAME>_ROOT`, resolved against the current folder, when it is set and not empty;
-3. the nearest folder holding a configuration of the tool in one of its places, searched upward from the start; for a stacked tool, the nearest such folder whose configuration passes the boundary test, else the outermost such folder;
+3. the folder found by the search from the start, including named places;
 4. the current folder.
 
-The start of the search is the current folder by default. A tool may give another start, such as the folder of a source file, and a relative start is resolved against the current folder. The start changes step 3 only. Steps 1, 2 and 4, and the configuration option, keep the current folder. ^start
+The start of the search is the current folder by default. The start may be another folder, such as the folder of a source file. A relative start resolves against the current folder. The start sets the lower end of the search and of the stack. The options and the root variable keep the current folder as their base. ^start
 
-The search of step 3 stops at the nearest folder holding a configuration when the tool is not stacked. The search of a stacked tool stops at the nearest boundary, and runs to the top of the file system when it meets none. For a Python tool that reads `pyproject.toml`, the search reads the `pyproject.toml` of each folder searched. Therefore, an invalid `pyproject.toml` met by the search stops the search with its error.
+The search of step 3 runs upward from the start. For a tool without stacking, the search takes the nearest folder holding a configuration. For a stacked tool, the search takes the nearest boundary. When the search meets no boundary, it runs to the top of the file system and takes the outermost folder holding a configuration.
 
-A folder is a boundary when its places hold a configuration and the boundary test holds for one of those configurations. A boundary folder is the root of every start inside it. Therefore, a nested project resolves to the same root inside a larger workspace and in a copy of its own. The files of the tool above the boundary belong to another workspace. ^boundary
+For a Python tool that reads `pyproject.toml`, the search reads the `pyproject.toml` of each folder searched. Therefore, an invalid `pyproject.toml` met by the search stops the search with its error.
 
-A root named by the root option or by the variable does not cross a boundary. When the named root holds the start, and a boundary folder lies between the start and the named root, the discovery stops with the error `crossed-boundary`. The search of that check begins at the start, and stops below the named root. The discovery accepts a named root that is itself the boundary folder, and a named root that does not hold the start. The named root holds the start when its folder on disk holds the folder of the start. Therefore, the check compares the real paths of both folders, with their symbolic links resolved, when the port supplies them. A root spelled through a symbolic link then holds every start that its folder holds. The outcome keeps the path as spelled. The boundary test reads the configurations at the places of each folder, so the file of the configuration option takes no part in it. ^crossed-boundary
+The boundary test receives a configuration only when its folder has a single place holding one. A folder is a boundary when that configuration passes the test. The test receives the named file as a configuration of that folder when the folder has a named place. ^boundary
+
+A boundary folder is the root of every start inside it. Therefore, a nested project resolves to the same root inside a larger workspace and in a copy of its own. The files of the tool above the boundary belong to another workspace.
+
+A root named by the root option or by the variable does not cross a boundary. When the named root holds the start, and a boundary folder lies between the start and the named root, the discovery stops with the error `crossed-boundary`. The search of that check begins at the start, and stops below the named root. The check includes each named place on that path. The discovery accepts a named root that is itself the boundary folder, and a named root that does not hold the start. The named root holds the start when its folder on disk holds the folder of the start. Therefore, the check compares the real paths of both folders, with their symbolic links resolved, when the port supplies them. A root spelled through a symbolic link then holds every start that its folder holds. The outcome keeps the path as spelled. The boundary test reads the configurations at the places of each folder, so the file of the configuration option takes no part in it. ^crossed-boundary
 
 ## The configuration
 
@@ -60,11 +79,31 @@ The configuration of a command is: ^configuration
 1. the file named by the configuration option, resolved against the current folder; an option naming no file is a `missing-config`;
 2. otherwise, the single place of the root holding a configuration; two places holding one are `competing-places`.
 
+The configuration option and the place option are exclusive. A request with both options fails with `invalid-request`.
+
 When no place holds a configuration, the outcome names none. Then, the tool decides whether to run on its defaults or to stop. For the table of `pyproject.toml`, the outcome carries the content of the table. For any other place, the tool parses the file itself.
+
+## The outcome
+
+The outcome gives the root and its configuration, if present. Each configuration has an origin. ^origin
+
+- The origin `place` names a file or a table at one of the four places of a folder.
+- The origin `named-place` names a file bound to a folder by the place option.
+- The origin `option` names the file selected by the configuration option.
+
+The stack lists the configurations from the root to the start, in that order. Each folder contributes its configuration if present. The configuration of the outcome comes first when present. The first entry is the file named by the configuration option when the command gives that option. ^stack
+
+When the root does not hold the start, the stack contains only the configuration of the outcome, if present. Two places holding a configuration in one folder of the stack are `competing-places`. The configuration option replaces even competing places of the root. Competing places below the root remain an error.
+
+The stack is empty for a tool without stacking. For a stacked tool, the stack comes from the search of the root. The search runs upward from the start to a given root when that root holds the start. The search must visit each folder only once.
 
 ## The files
 
-Each implementation reads files through a port that answers two questions: whether a path names a regular file, and which text a file holds, decoded as UTF-8. An optional third method returns a path with its symbolic links resolved, for the check of [`^crossed-boundary`](#^crossed-boundary) only. Both adapters of the local file system supply it, and a port without it compares the paths as spelled. A path that cannot be reached names no regular file. A discovery reaches every path through the port. The discovery asks whether each place and the file of the configuration option name a regular file, and reads the text of `pyproject.toml` only. Therefore, a tool can read a configuration inside a state served from memory or from Git, without copying the state to disk. ^files
+Each implementation reads files through a port that answers two questions: whether a path names a regular file, and which text a file holds, decoded as UTF-8. ^files
+
+The port may also return the real path of a folder. The real path serves two comparisons: the containment test of [`^crossed-boundary`](#^crossed-boundary) and the match of a named folder. Both local adapters resolve the existing prefix of a path and keep any missing suffix. A port without the method compares paths as spelled.
+
+A path that cannot be reached names no regular file. A discovery reaches every path through the port. The discovery checks every named file before the search. The port also checks each ordinary file place and the file named by the configuration option. The discovery reads the text of `pyproject.toml` only. Therefore, a tool can read a configuration inside a state served from memory or from Git, without copying the state to disk.
 
 - **Python.** `discover` takes the port as its optional argument `files`, and reads the local file system by default.
 - **TypeScript.** `discover` takes the port as its third argument. The entry `@hodegos/discovery/node` supplies the adapter of Node, and a plugin of Obsidian supplies an adapter of its vault.

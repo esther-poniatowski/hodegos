@@ -9,10 +9,17 @@ import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 
-import { discover, DiscoveryError, ERROR_CODES, type FileSystem } from "../src/index.js";
+import {
+  discover,
+  DiscoveryError,
+  ERROR_CODES,
+  type FileSystem,
+  type NamedPlace,
+  type Location,
+} from "../src/index.js";
 import { nodeFileSystem } from "../src/node.js";
 
 interface Request {
@@ -24,6 +31,7 @@ interface Request {
   start: string | null;
   root: string | null;
   config: string | null;
+  places: NamedPlace[];
   environ: Record<string, string>;
   boundary: string | null;
 }
@@ -33,6 +41,8 @@ interface Expect {
   root?: string;
   configuration?: string | null;
   table?: unknown;
+  origin?: Location["origin"] | null;
+  stack?: Location[];
 }
 
 interface Case {
@@ -40,6 +50,8 @@ interface Case {
   description: string;
   tree: Record<string, string>;
   links?: Record<string, string>;
+  lexical?: boolean;
+  no_boundary_call?: boolean;
   request?: Partial<Request>;
   expect: Expect;
 }
@@ -131,6 +143,13 @@ describe("conformance", () => {
         expect(await absent(top)).toBe(true);
         files = memoryFileSystem(top, testCase.tree, testCase.links ?? {});
       }
+      if (testCase.lexical === true) {
+        const port = files;
+        files = {
+          isFile: (path) => port.isFile(path),
+          readText: (path) => port.readText(path),
+        };
+      }
       const marker = request.boundary;
       const outcome = discover(
         {
@@ -140,8 +159,12 @@ describe("conformance", () => {
           ...(marker === null
             ? {}
             : {
-                boundary: async (path: string, port: FileSystem) =>
-                  (await port.readText(path)).includes(marker),
+                boundary: async (path: string, port: FileSystem) => {
+                  if (testCase.no_boundary_call === true) {
+                    throw new Error(`unexpected boundary test of ${path}`);
+                  }
+                  return (await port.readText(path)).includes(marker);
+                },
               }),
         },
         {
@@ -149,6 +172,7 @@ describe("conformance", () => {
           start: request.start,
           root: request.root,
           config: request.config,
+          places: request.places,
           environ: request.environ,
         },
         files,
@@ -159,13 +183,51 @@ describe("conformance", () => {
         return;
       }
       const found = await outcome;
+      if (request.stacked && found.configuration !== null) {
+        expect(found.stack[0]).toEqual({ path: found.configuration, origin: found.origin });
+      }
       expect({
         root: relative(top, found.root),
         configuration: found.configuration === null ? null : relative(top, found.configuration),
         table: null,
+        origin: found.origin,
+        stack: found.stack.map(({ path, origin }) => ({ path: relative(top, path), origin })),
       }).toEqual(testCase.expect);
     });
   }
+
+  it("reads each folder of a given root once", async () => {
+    const top = await build({
+      "project/probe.yml": "",
+      "project/sub/probe.yml": "",
+      "other.yml": "",
+    });
+    const root = join(top, "project");
+    const files = { ...nodeFileSystem };
+    const identity = vi.spyOn(files, "realPath");
+    const probe = vi.spyOn(files, "isFile");
+    const result = await discover(
+      { name: "probe", extensions: ["yml"], stacked: true },
+      {
+        cwd: root,
+        root: ".",
+        start: "sub",
+        places: [{ folder: "../other", file: "../other.yml" }],
+      },
+      files,
+    );
+    expect(result.stack.map(({ path }) => path)).toEqual([
+      join(root, "probe.yml"),
+      join(root, "sub/probe.yml"),
+    ]);
+    for (const folder of [root, join(root, "sub")]) {
+      expect(identity.mock.calls.filter(([path]) => path === folder)).toHaveLength(1);
+      for (const base of [folder, join(folder, ".config"), join(folder, "config")]) {
+        const file = join(base, "probe.yml");
+        expect(probe.mock.calls.filter(([path]) => path === file)).toHaveLength(1);
+      }
+    }
+  });
 
   it("names every error code in a case", () => {
     const named = new Set(

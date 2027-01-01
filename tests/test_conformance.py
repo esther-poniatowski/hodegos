@@ -10,11 +10,22 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Callable
+from unittest.mock import call, patch
 
 import pytest
 import yaml
 
-from hodegos import Discovery, DiscoveryError, ErrorCode, FileSystem, Location, Tool, discover
+from hodegos import (
+    Discovery,
+    DiscoveryError,
+    ErrorCode,
+    FileSystem,
+    LocalFileSystem,
+    Location,
+    NamedPlace,
+    Tool,
+    discover,
+)
 
 CASES_FILE = Path(__file__).resolve().parents[1] / "specs" / "cases" / "discovery.yml"
 DOCUMENT: dict[str, Any] = yaml.safe_load(CASES_FILE.read_text(encoding="utf-8"))
@@ -54,6 +65,21 @@ class MemoryFileSystem:
         return path
 
 
+class LexicalFileSystem:
+    """Expose the two required operations of a port without its optional real-path method."""
+
+    def __init__(self, files: FileSystem) -> None:
+        self.files = files
+
+    def is_file(self, path: Path) -> bool:
+        """Check the file through the underlying port."""
+        return self.files.is_file(path)
+
+    def read_text(self, path: Path) -> str:
+        """Read the file through the underlying port."""
+        return self.files.read_text(path)
+
+
 def _build(top: Path, tree: dict[str, str]) -> None:
     """Write each file of the tree below the top."""
     for relative, content in tree.items():
@@ -72,12 +98,16 @@ def _optional_path(value: str | None) -> Path | None:
     return None if value is None else Path(value)
 
 
-def _boundary(marker: str | None) -> Callable[[Location, FileSystem], bool] | None:
+def _boundary(
+    marker: str | None, *, forbidden: bool
+) -> Callable[[Location, FileSystem], bool] | None:
     """Return the boundary test of a case: the file of a configuration contains `marker`."""
     if marker is None:
         return None
 
     def test(location: Location, files: FileSystem) -> bool:
+        if forbidden:
+            pytest.fail(f"unexpected boundary test of {location.path}")
         return marker in files.read_text(location.path)
 
     return test
@@ -105,18 +135,25 @@ def test_case(case: dict[str, Any], reader: str, tmp_path: Path) -> None:
             {top / link: top / target for link, target in case.get("links", {}).items()},
         )
 
+    if case.get("lexical"):
+        files = LexicalFileSystem(files if files is not None else LocalFileSystem())
+
     def run() -> Discovery:
         tool = Tool(
             request["tool"],
             tuple(request["extensions"]),
             pyproject=request["pyproject"],
             stacked=request["stacked"],
-            boundary=_boundary(request["boundary"]),
+            boundary=_boundary(request["boundary"], forbidden=case.get("no_boundary_call", False)),
         )
         return discover(
             tool,
             root=_optional_path(request["root"]),
             config=_optional_path(request["config"]),
+            places=[
+                NamedPlace(Path(place["folder"]), Path(place["file"]))
+                for place in request["places"]
+            ],
             start=_optional_path(request["start"]),
             cwd=top / request["cwd"],
             environ=request["environ"],
@@ -130,11 +167,42 @@ def test_case(case: dict[str, Any], reader: str, tmp_path: Path) -> None:
         return
     outcome = run()
     configuration = outcome.configuration
+    if request["stacked"] and configuration is not None:
+        assert outcome.stack[0] == configuration
     assert {
         "root": _relative(top, outcome.root),
         "configuration": None if configuration is None else _relative(top, configuration.path),
         "table": None if configuration is None else configuration.table,
+        "origin": None if configuration is None else configuration.origin,
+        "stack": [
+            {"path": _relative(top, entry.path), "origin": entry.origin} for entry in outcome.stack
+        ],
     } == expect
+
+
+def test_given_root_reads_each_folder_once(tmp_path: Path) -> None:
+    """The given root and its overlay each need one identity and one set of file probes."""
+    top = tmp_path.resolve()
+    _build(top, {"project/probe.yml": "", "project/sub/probe.yml": "", "other.yml": ""})
+    root = top / "project"
+    files = LocalFileSystem()
+    with (
+        patch.object(files, "real_path", wraps=files.real_path) as real_path,
+        patch.object(files, "is_file", wraps=files.is_file) as is_file,
+    ):
+        result = discover(
+            Tool("probe", ("yml",), stacked=True),
+            cwd=root,
+            root=Path("."),
+            start=Path("sub"),
+            places=[NamedPlace(Path("../other"), Path("../other.yml"))],
+            files=files,
+        )
+    assert [entry.path for entry in result.stack] == [root / "probe.yml", root / "sub/probe.yml"]
+    for folder in (root, root / "sub"):
+        assert real_path.call_args_list.count(call(folder)) == 1
+        for base in (folder, folder / ".config", folder / "config"):
+            assert is_file.call_args_list.count(call(base / "probe.yml")) == 1
 
 
 def test_every_error_code_has_a_case() -> None:
