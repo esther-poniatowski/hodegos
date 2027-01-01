@@ -40,9 +40,15 @@ A configuration outside those places may be named by either of two options. The 
 
 A named place binds one folder to one file. The place option may give one or more such pairs. Both paths resolve against the current folder. No variable of the environment gives a named place. ^named-places
 
-The named place follows the other places of the folder. The named place takes part in every rule that reads those places. The folder is matched by its real path when the port supplies one, and by its lexical path otherwise. The named file keeps its lexical path.
+The named place follows the other places of the folder. The search and the check of `crossed-boundary` include named places. The discovery matches the folder by its real path when the port supplies one, and by its lexical path otherwise. The named file keeps its lexical path.
+
+The fallback to the current folder reads only ordinary places when the start lies outside that folder. Then, a named place of the current folder contributes no configuration.
 
 Each named file must be a regular file. If its path names no regular file, the discovery stops with `missing-config` even outside the search. A valid named place outside the search configures no root. Such a place raises no error.
+
+Within one discovery, a file can configure only one folder. The discovery compares files by their real paths when the port supplies them, and by their lexical paths otherwise. The discovery compares the folders by their lexical paths. The discovery stops with `invalid-request` when it assigns one file to two folders. The message names the file and both folders. The rule covers the search, the check of `crossed-boundary` and the stack. A named file can lie at a place of a folder outside the search.
+
+The discovery checks the named places before the search. At each visited folder, the discovery checks for competing places first. Then, the discovery checks whether the sole file already configures another folder. The boundary test follows both checks. The configuration option replaces competing places of the root. After the search, the discovery checks the option file against the overlays.
 
 The request fails with `invalid-request` under any of these conditions:
 
@@ -62,7 +68,20 @@ The root of a command is the first answer of: ^root
 
 The start of the search is the current folder by default. The start may be another folder, such as the folder of a source file. A relative start resolves against the current folder. The start sets the lower end of the search and of the stack. The options and the root variable keep the current folder as their base. ^start
 
-The search of step 3 runs upward from the start. For a tool without stacking, the search takes the nearest folder holding a configuration. For a stacked tool, the search takes the nearest boundary. When the search meets no boundary, it runs to the top of the file system and takes the outermost folder holding a configuration.
+The search of step 3 runs upward from the start.
+
+- **3a.** For a tool without stacking, the search takes the nearest folder holding a configuration.
+- **3b.** For a stacked tool, the search takes the nearest boundary.
+- **3c.** When a stacked tool meets no boundary, the search takes the outermost folder holding a configuration.
+
+The outcome gives the origin of the root. The configuration option can replace the root file. The origin of the root stays the same.
+
+- `root-option` names the root option of step 1.
+- `root-variable` names the variable of step 2.
+- `nearest-folder` names the folder of step 3a.
+- `boundary-folder` names the folder of step 3b.
+- `outermost-folder` names the folder of step 3c.
+- `current-folder` names the current folder of step 4 when the search finds no configuration.
 
 For a Python tool that reads `pyproject.toml`, the search reads the `pyproject.toml` of each folder searched. Therefore, an invalid `pyproject.toml` met by the search stops the search with its error.
 
@@ -85,23 +104,29 @@ When no place holds a configuration, the outcome names none. Then, the tool deci
 
 ## The outcome
 
-The outcome gives the root and its configuration, if present. Each configuration has an origin. ^origin
+The outcome gives the root and its configuration, if present. Each configuration names its folder and the origin of its file. ^origin
 
-- The origin `place` names a file or a table at one of the four places of a folder.
-- The origin `named-place` names a file bound to a folder by the place option.
-- The origin `option` names the file selected by the configuration option.
+- The origin `place` names a file or a table at one of the four places of a folder. The configuration serves that folder, including when the file lies in `.config/` or `config/`.
+- The origin `named-place` names a file bound to a folder by the place option. The configuration serves the named folder. When a link gives that folder another path, the outcome gives the path of the visited folder.
+- The origin `option` names the file selected by the configuration option. The configuration serves the root.
 
-The stack lists the configurations from the root to the start, in that order. Each folder contributes its configuration if present. The configuration of the outcome comes first when present. The first entry is the file named by the configuration option when the command gives that option. ^stack
+The stack lists the configurations from the root to the start, in that order. Each entry gives the folder for its configuration. Each folder contributes its configuration if present. The configuration of the outcome comes first when present. The first entry is the file named by the configuration option when the command gives that option. ^stack
 
 When the root does not hold the start, the stack contains only the configuration of the outcome, if present. Two places holding a configuration in one folder of the stack are `competing-places`. The configuration option replaces even competing places of the root. Competing places below the root remain an error.
 
-The stack is empty for a tool without stacking. For a stacked tool, the stack comes from the search of the root. The search runs upward from the start to a given root when that root holds the start. The search must visit each folder only once.
+The stack is empty for a tool without stacking. The configuration of the outcome still names its folder. For a stacked tool, the stack comes from the search of the root. The search runs upward from the start to a given root when that root holds the start. The search must visit each folder only once.
 
 ## The files
 
 Each implementation reads files through a port that answers two questions: whether a path names a regular file, and which text a file holds, decoded as UTF-8. ^files
 
-The port may also return the real path of a folder. The real path serves two comparisons: the containment test of [`^crossed-boundary`](#^crossed-boundary) and the match of a named folder. Both local adapters resolve the existing prefix of a path and keep any missing suffix. A port without the method compares paths as spelled.
+The port may also return the real path of a file or folder. The discovery compares real paths in three cases.
+
+- The check of [`^crossed-boundary`](#^crossed-boundary) compares the given root with the start.
+- The search compares the named folder with each visited folder.
+- The rule of one folder per file compares the files of two folders.
+
+Both local adapters resolve the existing prefix of a path and keep any missing suffix. A port without the method compares paths as spelled.
 
 A path that cannot be reached names no regular file. A discovery reaches every path through the port. The discovery checks every named file before the search. The port also checks each ordinary file place and the file named by the configuration option. The discovery reads the text of `pyproject.toml` only. Therefore, a tool can read a configuration inside a state served from memory or from Git, without copying the state to disk.
 

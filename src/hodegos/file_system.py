@@ -12,7 +12,8 @@ LocalFileSystem
     Adapter of the port to the local file system, the default of a discovery.
 
 An adapter may also define the method `real_path(path) -> Path`, which returns the path with its
-symbolic links resolved. The discovery calls it to check containment and to match named folders.
+symbolic links resolved. The discovery calls it to check containment, match named folders and
+identify files that would configure two folders.
 An adapter without the method compares the paths as they are spelled.
 """
 

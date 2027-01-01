@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Added
 
+- Each configuration and stack entry gives its configured folder in `folder`. Python exposes the root configuration as a `Location`. TypeScript exposes its path, folder and origin on the outcome.
+- The outcome gives the rule that selected the root in `root_origin` in Python and `rootOrigin` in TypeScript. The configuration option leaves that origin unchanged.
+- **Breaking.** The type `Location` now requires `folder`. The type `Discovery` requires the origin of the root and, in TypeScript, the nullable `folder` field. The Python constructors take the new fields immediately after `path` and `root`, respectively.
+
 - The place option `places` binds a configuration file to a folder for one invocation, in Python and in TypeScript. The origin of each configuration is `place`, `named-place` or `option`.
 - The stack of a stacked tool lists the configurations from the root to the start. The configuration of the root comes first when present.
 - The boundary test of a stacked tool, in Python and in TypeScript: the field `boundary` of `Tool`. The search of the root stops at the nearest folder whose configuration passes the test, so a nested project resolves to the same root inside a larger workspace and in a copy of its own.
@@ -17,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Fixed
 
+- The discovery now raises `invalid-request` when one file configures two folders. The message names the file and both folders. The discovery compares real paths when the port supplies them.
 - The boundary test skips competing files, and the Node adapter resolves symbolic links in the existing prefix of a path with a missing suffix.
 
 ## [0.1.0] - 2026-12-07

@@ -11,8 +11,8 @@ export interface FileSystem {
   /** Return the content of the file at `path`, decoded as UTF-8. */
   readText(path: string): Promise<string>;
   /**
-   * Return `path` with its symbolic links resolved. Optional: the discovery calls it to check containment
-   * and match named folders, and compares the paths as spelled without it.
+   * Return `path` with its symbolic links resolved. The discovery uses it for containment, named
+   * folders and file identity. Without this method, it compares paths as spelled.
    */
   realPath?(path: string): Promise<string>;
 }

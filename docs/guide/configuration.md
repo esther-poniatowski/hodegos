@@ -54,7 +54,12 @@ const found = await discover(
 );
 ```
 
-The root is `project`. The stack begins with `settings/main.yml` (`named-place`) and ends with `project/docs/probe.yml` (`place`). A tool without stacking receives an empty stack. In Python, `found.configuration` is a `Location` or `None`. In TypeScript, `found.configuration` is a path or `null`, and `found.origin` gives its origin. The configuration option gives the origin `option`.
+The root is `project`. The search reaches no boundary. The origin of the root is `outermost-folder`. The first entry of the stack is `settings/main.yml` (`named-place`). The workspace file configures `project`. The last entry is `project/docs/probe.yml` (`place`). The overlay configures `project/docs`. Each entry gives its folder in `folder`. A tool without stacking receives an empty stack.
+
+- In Python, `found.root_origin` gives the origin of the root. The field `found.configuration` holds a `Location` or `None`. The fields `path`, `folder` and `origin` give the file, its folder and the origin of the file.
+- In TypeScript, `found.rootOrigin` gives the origin of the root. The fields `found.configuration`, `found.folder` and `found.origin` give the file, its folder and the origin of the file. All three are `null` without a configuration.
+
+The configuration option gives the origin `option` to the file and leaves the origin of the root unchanged.
 
 ## Find the boundary of a nested project
 
@@ -83,10 +88,10 @@ const tool: Tool = {
 };
 ```
 
-| Contents of `project/nested/probe.yml` | Root | Stack in order |
-| --- | --- | --- |
-| `root = true` | `project/nested` | `project/nested/probe.yml` |
-| No boundary mark | `project` | `settings/main.yml`, `project/nested/probe.yml` |
+| Contents of `project/nested/probe.yml` | Root | Origin of the root | Stack in order |
+| --- | --- | --- | --- |
+| `root = true` | `project/nested` | `boundary-folder` | `project/nested/probe.yml` |
+| No boundary mark | `project` | `outermost-folder` | `settings/main.yml`, `project/nested/probe.yml` |
 
 The boundary excludes the workspace file from the first stack. Without a boundary, the nested file adds settings to the workspace configuration.
 
@@ -95,7 +100,7 @@ The boundary excludes the workspace file from the first stack. Without a boundar
 | Error | Check |
 | --- | --- |
 | `missing-config` | Check that every named file is a regular file, even for a folder outside the search. |
-| `invalid-request` | Check the options, the file extension and the [restrictions on named places](../specification.md#^named-places). |
+| `invalid-request` | Check whether one file configures two visited folders. Check the options, the file suffix and the [restrictions on named places](../specification.md#^named-places). |
 | `competing-places` | Keep one configuration for the folder served by the competing files. |
 | `crossed-boundary` | Check whether the root option or the root variable selects a folder above a boundary. |
 | `invalid-pyproject` | For a Python tool that reads `pyproject.toml`, check the TOML syntax. |

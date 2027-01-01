@@ -16,6 +16,7 @@ import {
   discover,
   DiscoveryError,
   ERROR_CODES,
+  type Discovery,
   type FileSystem,
   type NamedPlace,
   type Location,
@@ -38,6 +39,9 @@ interface Request {
 
 interface Expect {
   error?: string;
+  paths?: string[];
+  root_origin?: Discovery["rootOrigin"];
+  folder?: string | null;
   root?: string;
   configuration?: string | null;
   table?: unknown;
@@ -180,18 +184,31 @@ describe("conformance", () => {
       if (testCase.expect.error !== undefined) {
         await expect(outcome).rejects.toBeInstanceOf(DiscoveryError);
         await expect(outcome).rejects.toMatchObject({ code: testCase.expect.error });
+        for (const path of testCase.expect.paths ?? []) {
+          await expect(outcome).rejects.toThrow(JSON.stringify(join(top, path)));
+        }
         return;
       }
       const found = await outcome;
       if (request.stacked && found.configuration !== null) {
-        expect(found.stack[0]).toEqual({ path: found.configuration, origin: found.origin });
+        expect(found.stack[0]).toEqual({
+          path: found.configuration,
+          folder: found.folder,
+          origin: found.origin,
+        });
       }
       expect({
         root: relative(top, found.root),
+        root_origin: found.rootOrigin,
+        folder: found.folder === null ? null : relative(top, found.folder),
         configuration: found.configuration === null ? null : relative(top, found.configuration),
         table: null,
         origin: found.origin,
-        stack: found.stack.map(({ path, origin }) => ({ path: relative(top, path), origin })),
+        stack: found.stack.map(({ path, folder, origin }) => ({
+          path: relative(top, path),
+          folder: relative(top, folder),
+          origin,
+        })),
       }).toEqual(testCase.expect);
     });
   }

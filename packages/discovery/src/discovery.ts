@@ -16,9 +16,10 @@ export interface NamedPlace {
   readonly file: string;
 }
 
-/** File of a configuration and the source of its selection. */
+/** File of a configuration, the folder it configures and the source of its selection. */
 export interface Location {
   readonly path: string;
+  readonly folder: string;
   readonly origin: "place" | "named-place" | "option";
 }
 
@@ -43,18 +44,36 @@ export interface Invocation {
   readonly environ?: Readonly<Record<string, string | undefined>>;
 }
 
+/** Rule that selected the root, independently of the configuration option. */
+export type RootOrigin =
+  | "root-option"
+  | "root-variable"
+  | "boundary-folder"
+  | "outermost-folder"
+  | "nearest-folder"
+  | "current-folder";
+
 /** Root of a command and the file of the configuration that it reads, or null without one. */
 export interface Discovery {
   readonly root: string;
+  readonly rootOrigin: RootOrigin;
   readonly configuration: string | null;
+  readonly folder: string | null;
   readonly origin: Location["origin"] | null;
   /** Configurations from the root to the start, in that order. Empty without stacking. */
   readonly stack: readonly Location[];
 }
 
+/** Named bindings and the folders of files visited in one discovery. */
+interface Places {
+  readonly named: ReadonlyMap<string, string>;
+  readonly owners: Map<string, string>;
+}
+
 /** Root candidates and configurations below the root, collected from the start upward. */
 interface Search {
   readonly root: string;
+  readonly rootOrigin: RootOrigin;
   readonly candidates: Location[];
   readonly overlays: Location[];
 }
@@ -87,10 +106,19 @@ export async function discover(
   const named = await namedPlaces(tool, current, places, files);
   const variable = invocation.environ?.[rootVariable(tool)] ?? "";
   const given = invocation.root ?? (variable || null);
+  const bindings: Places = { named, owners: new Map() };
   const search =
     given === null
-      ? await searchedRoot(tool, current, begin, files, named, config != null)
-      : await givenRoot(tool, resolvePath(current, given), begin, files, named, config != null);
+      ? await searchedRoot(tool, current, begin, files, bindings, config != null)
+      : await givenRoot(
+          tool,
+          resolvePath(current, given),
+          invocation.root == null ? "root-variable" : "root-option",
+          begin,
+          files,
+          bindings,
+          config != null,
+        );
   let configuration: Location | null;
   if (config != null) {
     const path = resolvePath(current, config);
@@ -100,7 +128,8 @@ export async function discover(
         `no configuration file at ${path}, named by option`,
       );
     }
-    configuration = { path, origin: "option" };
+    configuration = { path, folder: search.root, origin: "option" };
+    await claim(configuration, files, bindings.owners);
   } else {
     configuration = search.candidates.length > 0 ? single(tool, search.candidates) : null;
   }
@@ -111,7 +140,9 @@ export async function discover(
   }
   return {
     root: search.root,
+    rootOrigin: search.rootOrigin,
     configuration: configuration?.path ?? null,
+    folder: configuration?.folder ?? null,
     origin: configuration?.origin ?? null,
     stack,
   };
@@ -123,8 +154,8 @@ async function namedPlaces(
   current: string,
   places: readonly NamedPlace[],
   files: FileSystem,
-): Promise<Map<string, Location>> {
-  const named = new Map<string, Location>();
+): Promise<Map<string, string>> {
+  const named = new Map<string, string>();
   for (const place of places) {
     const folder = resolvePath(current, place.folder);
     const path = resolvePath(current, place.file);
@@ -145,9 +176,9 @@ async function namedPlaces(
         }
       }
     }
-    named.set(key, { path, origin: "named-place" });
+    named.set(key, path);
   }
-  for (const { path } of named.values()) {
+  for (const path of named.values()) {
     if (!(await files.isFile(path))) {
       throw new DiscoveryError(
         "missing-config",
@@ -178,15 +209,16 @@ async function searchedRoot(
   current: string,
   begin: string,
   files: FileSystem,
-  named: ReadonlyMap<string, Location>,
+  places: Places,
   override: boolean,
 ): Promise<Search> {
   let root: string | null = null;
+  let rootOrigin: RootOrigin = tool.stacked === true ? "outermost-folder" : "nearest-folder";
   let candidates: Location[] = [];
   const overlays: Location[] = [];
   for (const folder of selfAndParents(begin)) {
-    const place = named.size > 0 ? named.get(await realPathOf(files, folder)) : undefined;
-    const found = await locations(tool, folder, files, place);
+    const identity = places.named.size > 0 ? await realPathOf(files, folder) : folder;
+    const found = await locations(tool, folder, files, places, identity);
     if (found.length === 0) continue;
     if (candidates.length > 0) overlays.push(single(tool, candidates));
     root = folder;
@@ -194,29 +226,35 @@ async function searchedRoot(
     if (tool.stacked !== true) break;
     // An override can replace competing root files, but never competing overlays.
     if (override && found.length > 1) continue;
-    if (await isBoundary(tool, single(tool, found), files)) break;
+    if (await isBoundary(tool, single(tool, found), files)) {
+      rootOrigin = "boundary-folder";
+      break;
+    }
   }
-  if (root !== null) return { root, candidates, overlays };
+  if (root !== null) return { root, rootOrigin, candidates, overlays };
   // A fallback outside the search can only use ordinary places.
   const containsStart = current === "/" || begin === current || begin.startsWith(`${current}/`);
-  if (!override && !containsStart) candidates = await locations(tool, current, files, undefined);
-  return { root: current, candidates, overlays };
+  if (!override && !containsStart)
+    candidates = await locations(tool, current, files, places, undefined);
+  return { root: current, rootOrigin: "current-folder", candidates, overlays };
 }
 
 /** Check the path up to a given root and retain its overlays. */
 async function givenRoot(
   tool: Tool,
   root: string,
+  rootOrigin: "root-option" | "root-variable",
   begin: string,
   files: FileSystem,
-  named: ReadonlyMap<string, Location>,
+  places: Places,
   override: boolean,
 ): Promise<Search> {
-  const identity = tool.stacked === true || named.size > 0 ? await realPathOf(files, root) : root;
+  const identity =
+    tool.stacked === true || places.named.size > 0 ? await realPathOf(files, root) : root;
   const overlays =
-    tool.stacked === true ? await collectOverlays(tool, root, identity, begin, files, named) : [];
-  const candidates = override ? [] : await locations(tool, root, files, named.get(identity));
-  return { root, candidates, overlays };
+    tool.stacked === true ? await collectOverlays(tool, root, identity, begin, files, places) : [];
+  const candidates = override ? [] : await locations(tool, root, files, places, identity);
+  return { root, rootOrigin, candidates, overlays };
 }
 
 /** Check containment and reject a boundary below the given root. */
@@ -226,7 +264,7 @@ async function collectOverlays(
   identity: string,
   begin: string,
   files: FileSystem,
-  named: ReadonlyMap<string, Location>,
+  places: Places,
 ): Promise<Location[]> {
   const realBegin = begin === root ? identity : await realPathOf(files, begin);
   const folders = selfAndParents(realBegin);
@@ -242,7 +280,7 @@ async function collectOverlays(
     ) {
       folder = realFolder;
     }
-    const found = await locations(tool, folder, files, named.get(realFolder));
+    const found = await locations(tool, folder, files, places, realFolder);
     if (found.length > 0) {
       const location = single(tool, found);
       if (await isBoundary(tool, location, files)) {
@@ -278,15 +316,40 @@ async function locations(
   tool: Tool,
   folder: string,
   files: FileSystem,
-  named: Location | undefined,
+  places: Places,
+  identity: string | undefined,
 ): Promise<Location[]> {
   const found: Location[] = [];
   for (const base of bases(folder)) {
     for (const name of fileNames(tool)) {
       const path = join(base, name);
-      if (await files.isFile(path)) found.push({ path, origin: "place" });
+      if (await files.isFile(path)) found.push({ path, folder, origin: "place" });
     }
   }
-  if (named !== undefined) found.push(named);
+  const named = identity === undefined ? undefined : places.named.get(identity);
+  if (named !== undefined) found.push({ path: named, folder, origin: "named-place" });
+  const [only] = found;
+  if (found.length === 1 && only !== undefined) await claim(only, files, places.owners);
   return found;
+}
+
+/** Check that the file configures only one folder in this discovery. */
+async function claim(
+  location: Location,
+  files: FileSystem,
+  owners: Map<string, string>,
+): Promise<void> {
+  const path = await realPathOf(files, location.path);
+  const owner = owners.get(path);
+  if (owner === undefined) {
+    owners.set(path, location.folder);
+  } else if (owner !== location.folder) {
+    const [file, first, second] = [path, owner, location.folder].map((value) =>
+      JSON.stringify(value),
+    );
+    throw new DiscoveryError(
+      "invalid-request",
+      `the file ${file} configures both ${first} and ${second}`,
+    );
+  }
 }

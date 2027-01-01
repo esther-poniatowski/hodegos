@@ -41,7 +41,7 @@ The present record settles the remaining choices. The [discovery specification](
 
 **A boundary decided by the tool.** A stacked tool optionally gives a boundary test. The search of the root stops at the nearest folder whose configuration passes the test. A root named by the option or by the variable above such a folder stops the discovery with the error `crossed-boundary`. Hodegos calls the test with the configuration found and the port of the files. Therefore, the tool parses its own file, and the decision `^location-only` holds. ^boundary-test
 
-**Named places.** The place option binds a configuration file kept outside the places of a folder to that folder. The bound file is a named place of the folder, and it takes part in every rule that reads the places of a folder, the search of the root and the boundary test among them. The named folder is matched by its real path when the port supplies one. When a command gives both the place option and the configuration option, the discovery stops with the error `invalid-request`. A named place configures no root when its folder lies outside the path of the search, and the outcome names the origin of each configuration: a place, a named place or the configuration option. A named place is carried by the command line only, since a missing variable of the environment fails silently. Therefore, one invocation can reach a larger workspace and the projects nested in it, and each workspace reads its own file. ^named-places
+**Named places.** The place option binds a configuration file kept outside the places of a folder to that folder. The bound file is a named place of the folder. The search of the root and the boundary test include named places. The fallback to the current folder reads only ordinary places when the start lies outside that folder. The named folder is matched by its real path when the port supplies one. When a command gives both the place option and the configuration option, the discovery stops with the error `invalid-request`. A named place configures no root when its folder lies outside the path of the search, and the outcome names the origin of each configuration: a place, a named place or the configuration option. A named place is carried by the command line only, since a missing variable of the environment fails silently. Therefore, one invocation can reach a larger workspace and the projects nested in it, and each workspace reads its own file. ^named-places
 
 **The folder of each configuration.** Each configuration of the outcome names the folder that it configures: the configuration of the root and each entry of the stack. A file or a table at a place of a folder configures that folder, a named file configures its named folder, and the file of the configuration option configures the root. The folder differs from the parent of the file at the places `.config/` and `config/`, and for a named file. Therefore, a stacked tool scopes each configuration without a copy of the rule of the places. ^configuration-folder
 
@@ -51,7 +51,7 @@ The present record settles the remaining choices. The [discovery specification](
 
 **Codes as the contract of errors.** Each error carries a code shared by both implementations, and the cases state an expected error by its code. The messages may differ. ^error-codes
 
-**Lexical paths.** Both implementations normalize the paths of the outcome lexically and leave symbolic links unresolved. Symbolic links are resolved for two comparisons only, when the port supplies real paths: the containment test of `crossed-boundary` and the match of a named folder. ^lexical-paths
+**Lexical paths.** Both implementations normalize the paths of the outcome lexically and leave symbolic links unresolved. When the port supplies real paths, the discovery uses them for three comparisons. The check of `crossed-boundary` compares the given root with the start. The search matches each named folder with the folders it visits. The rule of one folder per file compares the files by their real paths and the folders by their lexical paths. ^lexical-paths
 
 ## Amendment of 2026-11-20
 
@@ -85,6 +85,8 @@ After a review of the adoption of named places by Ktisma, the researcher added t
 The review also corrected the account of the defect in the first paragraph of this amendment. Ktisma locates its file through Hodegos, and the editor of the vault runs Ktisma without the configuration option. Therefore, no document of the vault or of its projects reads the file in `config/tools/`. The defect arises once the editor passes the configuration option, the route that the researcher chose for the vault to keep its file in `config/tools/`.
 
 The amendment also revised one consequence. The consequence for Ktisma names the folder of each stack entry and the origin of the root, and the consequence for Geonexus names the projects that must mark their own workspace first.
+
+The review of the implementation clarified two decisions. The decision [`^named-places`](discovery-contract.md#^named-places) records the exception for the fallback to the current folder. The decision [`^lexical-paths`](discovery-contract.md#^lexical-paths) adds the comparison of files. A link to a parent folder can otherwise place the same file twice in the stack.
 
 ## Options compared
 

@@ -8,6 +8,7 @@ from the disk.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Callable
 from unittest.mock import call, patch
@@ -164,6 +165,8 @@ def test_case(case: dict[str, Any], reader: str, tmp_path: Path) -> None:
         with pytest.raises(DiscoveryError) as caught:
             run()
         assert caught.value.code.value == expect["error"]
+        for path in expect.get("paths", []):
+            assert json.dumps(str(top / path), ensure_ascii=False) in str(caught.value)
         return
     outcome = run()
     configuration = outcome.configuration
@@ -171,11 +174,18 @@ def test_case(case: dict[str, Any], reader: str, tmp_path: Path) -> None:
         assert outcome.stack[0] == configuration
     assert {
         "root": _relative(top, outcome.root),
+        "root_origin": outcome.root_origin,
+        "folder": None if configuration is None else _relative(top, configuration.folder),
         "configuration": None if configuration is None else _relative(top, configuration.path),
         "table": None if configuration is None else configuration.table,
         "origin": None if configuration is None else configuration.origin,
         "stack": [
-            {"path": _relative(top, entry.path), "origin": entry.origin} for entry in outcome.stack
+            {
+                "path": _relative(top, entry.path),
+                "folder": _relative(top, entry.folder),
+                "origin": entry.origin,
+            }
+            for entry in outcome.stack
         ],
     } == expect
 

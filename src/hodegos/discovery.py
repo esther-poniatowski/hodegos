@@ -18,6 +18,7 @@ discover(tool, *, root, config, places, start, cwd, environ, files)
 
 from __future__ import annotations
 
+import json
 import os
 import tomllib
 from dataclasses import dataclass, field
@@ -61,6 +62,8 @@ class Location:
     ----------
     path : Path
         File holding the configuration.
+    folder : Path
+        Folder configured by the file, as visited by the discovery.
     table : Mapping[str, Any] | None
         Content of the table `[tool.<name>]` when `path` is a `pyproject.toml`, else None: the tool
         parses any other file itself.
@@ -69,8 +72,19 @@ class Location:
     """
 
     path: Path
+    folder: Path
     table: Mapping[str, Any] | None = field(default=None)
     origin: Literal["place", "named-place", "option"] = "place"
+
+
+RootOrigin = Literal[
+    "root-option",
+    "root-variable",
+    "boundary-folder",
+    "outermost-folder",
+    "nearest-folder",
+    "current-folder",
+]
 
 
 @dataclass(frozen=True)
@@ -82,6 +96,8 @@ class Discovery:
     ----------
     root : Path
         Absolute root of the command.
+    root_origin : str
+        Rule that selected the root, independently of the configuration option.
     configuration : Location | None
         Configuration of the tool, or None when no place holds one; the tool then decides whether
         to run on its defaults or to stop.
@@ -90,8 +106,18 @@ class Discovery:
     """
 
     root: Path
+    root_origin: RootOrigin
     configuration: Location | None
     stack: tuple[Location, ...] = ()
+
+
+@dataclass
+class _Places:
+    """Named bindings and the folders of files visited in one discovery."""
+
+    named: Mapping[Path, Path]
+    override: bool
+    owners: dict[Path, Path] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -99,6 +125,7 @@ class _Search:
     """Root candidates and the configurations below it, collected from the start upward."""
 
     root: Path
+    root_origin: RootOrigin
     candidates: list[Location]
     overlays: list[Location]
 
@@ -168,9 +195,10 @@ def discover(  # pylint: disable=too-many-arguments
     Raises
     ------
     DiscoveryError
-        With the code `invalid-request` for invalid bindings or both options, `missing-config`
-        for an absent file of either option, `competing-places` for competing configurations of
-        one folder, `invalid-pyproject` for a file that does not parse, and `crossed-boundary`
+        With the code `invalid-request` for invalid bindings, both options or a file configuring
+        two folders, `missing-config` for an absent file of either option, `competing-places` for
+        competing configurations of one folder, `invalid-pyproject` for a file that does not
+        parse, and `crossed-boundary`
         when a given root lies above a boundary folder that holds the start.
     """
     if config is not None and places:
@@ -178,30 +206,30 @@ def discover(  # pylint: disable=too-many-arguments
     current = _normalize(cwd if cwd is not None else Path.cwd())
     reader = LocalFileSystem() if files is None else files
     begin = current if start is None else _normalize(current / start)
-    search = _search(
-        tool,
-        current,
-        begin,
-        _given_root(tool, root, current, os.environ if environ is None else environ),
-        reader,
-        places=places,
-        override=config is not None,
-    )
+    bindings = _Places(_named_places(tool, current, places, reader), override=config is not None)
+    given = _given_root(tool, root, current, os.environ if environ is None else environ)
+    if given is None:
+        search = _search(tool, current, begin, reader, bindings)
+    else:
+        search = _given_search(tool, begin, given, reader, bindings)
     configuration = None
     if config is not None:
-        configuration = _option(_normalize(current / config), reader)
+        configuration = _option(_normalize(current / config), search.root, reader)
+        _claim(configuration, reader, bindings.owners)
     elif search.candidates:
         configuration = _single(tool, search.candidates)
-    return Discovery(search.root, configuration, _stack(tool, configuration, search.overlays))
+    return Discovery(
+        search.root, search.root_origin, configuration, _stack(tool, configuration, search.overlays)
+    )
 
 
-def _option(path: Path, files: FileSystem) -> Location:
+def _option(path: Path, root: Path, files: FileSystem) -> Location:
     """Return the configuration named by the configuration option."""
     if not files.is_file(path):
         raise DiscoveryError(
             ErrorCode.MISSING_CONFIG, f"no configuration file at {path}, named by option"
         )
-    return Location(path, origin="option")
+    return Location(path, root, origin="option")
 
 
 def _stack(
@@ -217,9 +245,9 @@ def _stack(
 
 def _named_places(
     tool: Tool, current: Path, places: Sequence[NamedPlace], files: FileSystem
-) -> dict[Path, Location]:
+) -> dict[Path, Path]:
     """Validate every binding before the search and index it by the identity of its folder."""
-    named: dict[Path, Location] = {}
+    named: dict[Path, Path] = {}
     for place in places:
         folder = _normalize(current / place.folder)
         path = _normalize(current / place.file)
@@ -236,12 +264,12 @@ def _named_places(
             raise DiscoveryError(
                 ErrorCode.INVALID_REQUEST, f"{path} is already a place of {folder}"
             )
-        named[key] = Location(path, origin="named-place")
-    for location in named.values():
-        if not files.is_file(location.path):
+        named[key] = path
+    for path in named.values():
+        if not files.is_file(path):
             raise DiscoveryError(
                 ErrorCode.MISSING_CONFIG,
-                f"no configuration file at {location.path}, named by place",
+                f"no configuration file at {path}, named by place",
             )
     return named
 
@@ -260,39 +288,46 @@ def _single(tool: Tool, found: list[Location]) -> Location:
 
 def _given_root(
     tool: Tool, root: Path | None, current: Path, variables: Mapping[str, str]
-) -> Path | None:
-    """Return the root named by the option or by the variable, resolved against `current`."""
+) -> tuple[Path, RootOrigin] | None:
+    """Return the given root and the source of its value."""
     if root is not None:
-        return _normalize(current / root)
+        return _normalize(current / root), "root-option"
     variable = variables.get(tool.variable, "")
-    return _normalize(current / variable) if variable else None
+    return (_normalize(current / variable), "root-variable") if variable else None
 
 
-def _search(  # pylint: disable=too-many-arguments
+def _given_search(
+    tool: Tool,
+    begin: Path,
+    given: tuple[Path, RootOrigin],
+    files: FileSystem,
+    places: _Places,
+) -> _Search:
+    """Check the path to a given root and retain its overlays."""
+    root, origin = given
+    identity = _real_path(files, root) if tool.stacked or places.named else root
+    overlays = (
+        _overlays(tool, root, begin, files, places, real_given=identity) if tool.stacked else []
+    )
+    candidates = [] if places.override else _locations(tool, root, files, places, identity)
+    return _Search(root, origin, candidates, overlays)
+
+
+def _search(
     tool: Tool,
     current: Path,
     begin: Path,
-    given: Path | None,
     files: FileSystem,
-    *,
-    places: Sequence[NamedPlace],
-    override: bool,
+    places: _Places,
 ) -> _Search:
     """Resolve the root and retain its candidates separately from the overlays."""
-    named = _named_places(tool, current, places, files)
     candidates: list[Location] = []
     overlays: list[Location] = []
-    if given is not None:
-        identity = _real_path(files, given) if tool.stacked or named else given
-        if tool.stacked:
-            overlays = _overlays(tool, given, begin, files, named, real_given=identity)
-        candidates = [] if override else _locations(tool, given, files, named.get(identity))
-        return _Search(given, candidates, overlays)
-
     root: Path | None = None
+    origin: RootOrigin = "outermost-folder" if tool.stacked else "nearest-folder"
     for folder in (begin, *begin.parents):
-        place = named.get(_real_path(files, folder)) if named else None
-        found = _locations(tool, folder, files, place)
+        identity = _real_path(files, folder) if places.named else folder
+        found = _locations(tool, folder, files, places, identity)
         if not found:
             continue
         if candidates:
@@ -302,16 +337,17 @@ def _search(  # pylint: disable=too-many-arguments
         if not tool.stacked:
             break
         # An override can replace competing root files, but never competing overlays.
-        if override and len(found) > 1:
+        if places.override and len(found) > 1:
             continue
         if _is_boundary(tool, _single(tool, found), files):
+            origin = "boundary-folder"
             break
     if root is not None:
-        return _Search(root, candidates, overlays)
+        return _Search(root, origin, candidates, overlays)
     # A fallback outside the search can only use ordinary places.
-    if not override and not begin.is_relative_to(current):
-        candidates = _locations(tool, current, files, None)
-    return _Search(current, candidates, overlays)
+    if not places.override and not begin.is_relative_to(current):
+        candidates = _locations(tool, current, files, places, None)
+    return _Search(current, "current-folder", candidates, overlays)
 
 
 def _overlays(  # pylint: disable=too-many-arguments
@@ -319,7 +355,7 @@ def _overlays(  # pylint: disable=too-many-arguments
     given: Path,
     begin: Path,
     files: FileSystem,
-    named: Mapping[Path, Location],
+    places: _Places,
     *,
     real_given: Path,
 ) -> list[Location]:
@@ -334,7 +370,7 @@ def _overlays(  # pylint: disable=too-many-arguments
             break
         if folder != real_folder and folder != begin and _real_path(files, folder) != real_folder:
             folder = real_folder
-        found = _locations(tool, folder, files, named.get(real_folder))
+        found = _locations(tool, folder, files, places, real_folder)
         if found:
             location = _single(tool, found)
             if _is_boundary(tool, location, files):
@@ -365,11 +401,11 @@ def _bases(folder: Path) -> list[Path]:
 
 
 def _locations(
-    tool: Tool, folder: Path, files: FileSystem, named: Location | None
+    tool: Tool, folder: Path, files: FileSystem, places: _Places, identity: Path | None
 ) -> list[Location]:
     """Return every place of `folder` holding a configuration of the tool, in search order."""
     found = [
-        Location(base / name)
+        Location(base / name, folder)
         for base in _bases(folder)
         for name in tool.file_names
         if files.is_file(base / name)
@@ -377,10 +413,27 @@ def _locations(
     if tool.pyproject:
         table = _pyproject_table(tool, folder / PYPROJECT, files)
         if table is not None:
-            found.append(Location(folder / PYPROJECT, table))
+            found.append(Location(folder / PYPROJECT, folder, table))
+    named = places.named.get(identity) if identity is not None else None
     if named is not None:
-        found.append(named)
+        found.append(Location(named, folder, origin="named-place"))
+    if len(found) == 1:
+        _claim(found[0], files, places.owners)
     return found
+
+
+def _claim(location: Location, files: FileSystem, owners: dict[Path, Path]) -> None:
+    """Check that the file configures only one folder in this discovery."""
+    path = _real_path(files, location.path)
+    owner = owners.setdefault(path, location.folder)
+    if owner != location.folder:
+        file, first, second = (
+            json.dumps(str(value), ensure_ascii=False) for value in (path, owner, location.folder)
+        )
+        raise DiscoveryError(
+            ErrorCode.INVALID_REQUEST,
+            f"the file {file} configures both {first} and {second}",
+        )
 
 
 def _pyproject_table(tool: Tool, path: Path, files: FileSystem) -> Mapping[str, Any] | None:
