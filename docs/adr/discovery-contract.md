@@ -43,6 +43,12 @@ The present record settles the remaining choices. The [discovery specification](
 
 **Named places.** The place option binds a configuration file kept outside the places of a folder to that folder. The bound file is a named place of the folder, and it takes part in every rule that reads the places of a folder, the search of the root and the boundary test among them. The named folder is matched by its real path when the port supplies one. When a command gives both the place option and the configuration option, the discovery stops with the error `invalid-request`. A named place configures no root when its folder lies outside the path of the search, and the outcome names the origin of each configuration: a place, a named place or the configuration option. A named place is carried by the command line only, since a missing variable of the environment fails silently. Therefore, one invocation can reach a larger workspace and the projects nested in it, and each workspace reads its own file. ^named-places
 
+**The folder of each configuration.** Each configuration of the outcome names the folder that it configures: the configuration of the root and each entry of the stack. A file or a table at a place of a folder configures that folder, a named file configures its named folder, and the file of the configuration option configures the root. The folder differs from the parent of the file at the places `.config/` and `config/`, and for a named file. Therefore, a stacked tool scopes each configuration without a copy of the rule of the places. ^configuration-folder
+
+**The origin of the root.** The outcome names the step of the root rule that chose the root, with one value per step that the [discovery specification](../specification.md#^root) lists. Therefore, a tool reports the rule of its root to its user without a copy of the order of that rule. ^root-origin
+
+**One folder per file.** Within one discovery, a file configures at most one folder. The discovery stops with the error `invalid-request` when it would read one file as the configuration of two folders, in the search, in the check of `crossed-boundary` or in the stack. The rule applies to the folders that the discovery visits, so a named file that is a place of a folder outside the search raises no error. ^one-folder-per-file
+
 **Codes as the contract of errors.** Each error carries a code shared by both implementations, and the cases state an expected error by its code. The messages may differ. ^error-codes
 
 **Lexical paths.** Both implementations normalize the paths of the outcome lexically and leave symbolic links unresolved. Symbolic links are resolved for two comparisons only, when the port supplies real paths: the containment test of `crossed-boundary` and the match of a named folder. ^lexical-paths
@@ -73,6 +79,12 @@ On 2026-12-31, the researcher added the decision [`^boundary-test`](discovery-co
 On 2027-01-01, the researcher added the decision [`^named-places`](discovery-contract.md#^named-places). The vault of Geonexus keeps the file of Ktisma in `config/tools/`, and its editor runs Ktisma on every document of the vault and of its projects. The file named by the configuration option replaced the file of every root, so each document of a project read the file of the vault. This defect predates the amendment of 2026-12-31. The file of the vault lies outside every place of the vault, so the outermost rule already made the folder of each project a root. The root of a document of the vault was the current folder, since the folders above the document hold no file at their places. ^amendment-2027-01-01
 
 The amendment also revised three decisions and one consequence. The decision `^accepted-places` names the named places beside the configuration option. The decision `^location-only` adds the stack of a stacked tool. The decision `^lexical-paths` names the two comparisons that use real paths. The consequence for Geonexus names the file of Ktisma by a named place.
+
+After a review of the adoption of named places by Ktisma, the researcher added three decisions on 2027-01-01: [`^configuration-folder`](discovery-contract.md#^configuration-folder), [`^root-origin`](discovery-contract.md#^root-origin) and [`^one-folder-per-file`](discovery-contract.md#^one-folder-per-file). The review found three defects. First, one rule of Ktisma takes the first layer as the layer of its root, but the first entry of the stack is an overlay when a given root holds no configuration. Second, Ktisma repeats the order of the root rule to report the origin of its root, in a third discovery that receives neither the configuration option nor a named place. Third, a file at a place of a nested folder, named for an outer folder, is read as the configuration of both folders. ^amendment-2027-01-01-outcome
+
+The review also corrected the account of the defect in the first paragraph of this amendment. Ktisma locates its file through Hodegos, and the editor of the vault runs Ktisma without the configuration option. Therefore, no document of the vault or of its projects reads the file in `config/tools/`. The defect arises once the editor passes the configuration option, the route that the researcher chose for the vault to keep its file in `config/tools/`.
+
+The amendment also revised one consequence. The consequence for Ktisma names the folder of each stack entry and the origin of the root, and the consequence for Geonexus names the projects that must mark their own workspace first.
 
 ## Options compared
 
@@ -143,6 +155,29 @@ The researcher excluded breaking changes and the cost of migration from the crit
 
 The configuration option for every root would win if every invocation reached one workspace. The fallback file would win if the current folder of every invocation were the outer root and no overlay existed above a document. The stub would win if the invocations of a tool could carry no option and the consumer admitted a file at an accepted place.
 
+**How a tool learns the folder of a configuration.** The seven criteria of the question on the folder that a named file configures decide this question too. Two options were weighed.
+
+- *The folder in the outcome* meets the seven criteria. Hodegos already knows the place at which it found each file.
+- *The parent of the file, computed by the tool,* gives the wrong folder at the places `.config/` and `config/` and for a named file. A tool that corrects it must copy the rule of the places.
+
+The parent of the file would win if every place of a folder were a file of that folder itself.
+
+**How a tool learns the rule that chose its root.** Two options were weighed against the same criteria.
+
+- *The origin of the root in the outcome* meets the seven criteria.
+- *The order of the root rule repeated by the tool* breaks the criterion of separation of concerns, and the copy drifts from Hodegos. The copy of Ktisma runs a third discovery that receives neither the configuration option nor a named place. Under either option, that copy names a file that the command does not read.
+
+The copy by the tool would win if the root rule were frozen and every input of a request reached the copy.
+
+**How a discovery treats one file that configures two folders.** The same criteria decide. Four options were weighed.
+
+- *An error of the discovery*, raised when the discovery reads one file for two folders, meets the seven criteria. The error fires only for a start from which the defect occurs.
+- *An error of the request* would reject each named file that is an ordinary place of some folder. Every file called after its tool is a place of its own parent folder, so that rule rejects every such file. As a result, the vault of Geonexus could no longer bind its file in `config/tools/`.
+- *A silent choice* of one of the two folders breaks the criterion of robustness.
+- *A new error code* adds a code for a request that is invalid for one start. The code `invalid-request` already names an invalid request, and the decision `^error-codes` keeps the codes few.
+
+The error of the request would win if no tool kept its named files under the names of its places.
+
 **Whether Hodegos parses the configuration.** Parsing would give every tool one reader of YAML and TOML. However, each tool validates its own format with its own errors, so a parser in Hodegos would hold the formats of all the tools. The location stays the shared concern.
 
 ## Constraints that decide the form
@@ -154,9 +189,9 @@ The configuration option for every root would win if every invocation reached on
 ## Consequences
 
 - Each tool replaces its own discovery with a call to Hodegos, and deletes its constants of places.
-- When a project keeps the files of its tools in another folder, the project moves each file into an accepted place, such as `config/`, or names each file with the configuration option of its tool. Geonexus keeps `config/tools/` and removes its `hodegos.yml`. The vault names the file of Ktisma by a named place of the vault folder, and the file of every other tool by its configuration option.
+- When a project keeps the files of its tools in another folder, the project moves each file into an accepted place, such as `config/`, or names each file with the configuration option of its tool. Geonexus keeps `config/tools/` and removes its `hodegos.yml`. The vault names the file of Ktisma by a named place of the vault folder, and the file of every other tool by its configuration option. Before the vault binds its file, each project of the vault whose file of Ktisma sets a key reserved to the root must mark its own workspace with `root = true`. Otherwise, the vault becomes the root of the documents of that project, and Ktisma stops their builds.
 - The record resolver of Anagraphe reads states served from Git. Such a tool passes an adapter of the port to `discover`, instead of copying the state to disk.
 - The section on the root and the configuration file of the command-line conventions of Keystone refers to this specification instead of restating the places.
 - Ktisma gives a boundary test that reads the key `root` of its configuration file, so a nested project marks its own workspace with `root = true`.
-- Ktisma spells the place option `--config-place DIR FILE`, with the folder as `DIR` and its file as `FILE`, repeatable for several folders. Ktisma reads the stack returned by Hodegos, instead of searching the folders of the stack itself.
+- Ktisma spells the place option `--config-for DIR FILE`, with the folder as `DIR` and its file as `FILE`, repeatable for several folders. Ktisma reads the stack returned by Hodegos, instead of searching the folders of the stack itself. Ktisma marks the layer of its root by the folder of each stack entry, and reports the origin of its root in `ktisma doctor` from the outcome.
 - Hodegos takes the place option in the request of every tool. When the invocations of a tool reach one workspace, the tool need not offer the place option.
