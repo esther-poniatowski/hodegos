@@ -22,7 +22,7 @@ Discovery
 Location
     Configuration found for a tool.
 NamedPlace
-    Folder and configuration file bound by the place option.
+    Declaration of a named place by a folder and its configuration file.
 DiscoveryError
     Failure of a discovery, with its kind.
 ErrorCode

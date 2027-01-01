@@ -725,6 +725,84 @@ cases:
     request: {start: sub/docs, stacked: true, extensions: [yml, toml], places: [{folder: sub, file: ../settings/inner.toml}, {folder: ., file: ../settings/main.yml}]}
     expect: {root: project, root_origin: outermost-folder, configuration: settings/main.yml, folder: project, table: null, origin: named-place, stack: [{path: settings/main.yml, folder: project, origin: named-place}, {path: settings/inner.toml, folder: project/sub, origin: named-place}, {path: project/sub/docs/probe.yml, folder: project/sub/docs, origin: place}]}
 
+  - name: stack-option-selects-nested-root
+    description: the option replaces the sole file that selected the root
+    tree: {project/config/tools/probe.yml: "", project/sub/probe.yml: ""}
+    request: {start: sub, stacked: true, boundary: "root = true", config: config/tools/probe.yml}
+    expect:
+      root: project/sub
+      root_origin: outermost-folder
+      configuration: project/config/tools/probe.yml
+      folder: project/sub
+      table: null
+      origin: option
+      stack: [{path: project/config/tools/probe.yml, folder: project/sub, origin: option}]
+
+  - name: stack-named-place-adds-outer-root
+    description: the outer binding makes the nested file an overlay
+    tree: {project/config/tools/probe.yml: "", project/sub/probe.yml: ""}
+    request: {start: sub, stacked: true, boundary: "root = true", places: [{folder: ., file: config/tools/probe.yml}]}
+    expect:
+      root: project
+      root_origin: outermost-folder
+      configuration: project/config/tools/probe.yml
+      folder: project
+      table: null
+      origin: named-place
+      stack: [{path: project/config/tools/probe.yml, folder: project, origin: named-place}, {path: project/sub/probe.yml, folder: project/sub, origin: place}]
+
+  - name: stack-option-replaces-boundary-file
+    description: the boundary selects the root before the option replaces its file
+    tree: {project/config/tools/probe.yml: "", project/sub/probe.yml: "root = true"}
+    request: {start: sub, stacked: true, boundary: "root = true", config: config/tools/probe.yml}
+    expect:
+      root: project/sub
+      root_origin: boundary-folder
+      configuration: project/config/tools/probe.yml
+      folder: project/sub
+      table: null
+      origin: option
+      stack: [{path: project/config/tools/probe.yml, folder: project/sub, origin: option}]
+
+  - name: stack-named-place-above-boundary
+    description: the nested boundary excludes the outer binding
+    tree: {project/config/tools/probe.yml: "", project/sub/probe.yml: "root = true"}
+    request: {start: sub, stacked: true, boundary: "root = true", places: [{folder: ., file: config/tools/probe.yml}]}
+    expect:
+      root: project/sub
+      root_origin: boundary-folder
+      configuration: project/sub/probe.yml
+      folder: project/sub
+      table: null
+      origin: place
+      stack: [{path: project/sub/probe.yml, folder: project/sub, origin: place}]
+
+  - name: stack-option-with-root
+    description: the root option keeps the nested file as an overlay
+    tree: {project/config/tools/probe.yml: "", project/sub/probe.yml: ""}
+    request: {start: sub, stacked: true, boundary: "root = true", root: ., config: config/tools/probe.yml}
+    expect:
+      root: project
+      root_origin: root-option
+      configuration: project/config/tools/probe.yml
+      folder: project
+      table: null
+      origin: option
+      stack: [{path: project/config/tools/probe.yml, folder: project, origin: option}, {path: project/sub/probe.yml, folder: project/sub, origin: place}]
+
+  - name: stack-option-with-root-variable
+    description: the root variable keeps the same overlay as the root option
+    tree: {project/config/tools/probe.yml: "", project/sub/probe.yml: ""}
+    request: {start: sub, stacked: true, boundary: "root = true", environ: {PROBE_ROOT: .}, config: config/tools/probe.yml}
+    expect:
+      root: project
+      root_origin: root-variable
+      configuration: project/config/tools/probe.yml
+      folder: project
+      table: null
+      origin: option
+      stack: [{path: project/config/tools/probe.yml, folder: project, origin: option}, {path: project/sub/probe.yml, folder: project/sub, origin: place}]
+
   - name: stack-config-option
     description: the option replaces the root file and leaves the overlay in the stack
     tree: {project/probe.yml: "", project/sub/probe.yml: "", settings/main.yml: "root = true"}

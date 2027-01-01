@@ -25,7 +25,7 @@ A name or an extension of another form is an `invalid-request`, and so is a boun
 
 ## The places of a folder
 
-Each folder holds the following places of the configuration of a tool, searched in this order: ^places
+A place is a position in the search for a configuration. The tool fixes the ordinary places of each folder. The discovery checks them in this order: ^places
 
 1. the file `<name>.<extension>` in the folder;
 2. the same file in the subfolder `.config/`;
@@ -38,9 +38,9 @@ A configuration outside those places may be named by either of two options. The 
 
 ## Named places
 
-A named place binds one folder to one file. The place option may give one or more such pairs. Both paths resolve against the current folder. No variable of the environment gives a named place. ^named-places
+A named place is an additional position in the search for a configuration. The place option declares each named place by a pair of paths. The pair binds a folder to a file. Both paths resolve against the current folder. No variable of the environment gives a named place. ^named-places
 
-The named place follows the other places of the folder. The search and the check of `crossed-boundary` include named places. The discovery matches the folder by its real path when the port supplies one, and by its lexical path otherwise. The named file keeps its lexical path.
+The discovery checks the named place after the ordinary places of its folder. The search and the check of `crossed-boundary` include named places. The discovery matches the folder by its real path when the port supplies one, and by its lexical path otherwise. The named file keeps its lexical path.
 
 The fallback to the current folder reads only ordinary places when the start lies outside that folder. Then, a named place of the current folder contributes no configuration.
 
@@ -53,7 +53,7 @@ The discovery checks the named places before the search. At each visited folder,
 The request fails with `invalid-request` under any of these conditions:
 
 - The same folder has two named places.
-- The named file is already a place of its folder.
+- The named file lies at an ordinary place of its folder.
 - The named file has no extension admitted by the tool.
 - The named file is called `pyproject.toml`.
 
@@ -106,8 +106,8 @@ When no place holds a configuration, the outcome names none. Then, the tool deci
 
 The outcome gives the root and its configuration, if present. Each configuration names its folder and the origin of its file. ^origin
 
-- The origin `place` names a file or a table at one of the four places of a folder. The configuration serves that folder, including when the file lies in `.config/` or `config/`.
-- The origin `named-place` names a file bound to a folder by the place option. The configuration serves the named folder. When a link gives that folder another path, the outcome gives the path of the visited folder.
+- The origin `place` identifies an ordinary place of a folder. The configuration serves that folder, including when the file lies in `.config/` or `config/`.
+- The origin `named-place` identifies the named place that supplied the file. The file configures the named folder. When a link gives that folder another path, the outcome gives the path of the visited folder.
 - The origin `option` names the file selected by the configuration option. The configuration serves the root.
 
 The stack lists the configurations from the root to the start, in that order. Each entry gives the folder for its configuration. Each folder contributes its configuration if present. The configuration of the outcome comes first when present. The first entry is the file named by the configuration option when the command gives that option. ^stack

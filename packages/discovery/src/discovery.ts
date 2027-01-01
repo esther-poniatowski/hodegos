@@ -10,7 +10,7 @@ import { checkTool, fileNames, rootVariable, type Tool } from "./tool.js";
 /** Subfolders holding the file of a tool, searched after the folder itself and in this order. */
 export const CONFIG_FOLDERS: readonly string[] = [".config", "config"];
 
-/** Folder and configuration file bound by the place option, both relative to the current folder. */
+/** Declaration of a named place by a folder and its configuration file, relative to the current folder. */
 export interface NamedPlace {
   readonly folder: string;
   readonly file: string;
@@ -38,7 +38,7 @@ export interface Invocation {
   readonly root?: string | null;
   /** Value of the configuration option, relative to the current folder. */
   readonly config?: string | null;
-  /** Named places, exclusive with the configuration option. */
+  /** Named places declared by folder and file pairs, exclusive with the configuration option. */
   readonly places?: readonly NamedPlace[];
   /** Environment variables; none by default. */
   readonly environ?: Readonly<Record<string, string | undefined>>;

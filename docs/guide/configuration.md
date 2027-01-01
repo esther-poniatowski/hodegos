@@ -12,13 +12,13 @@ To keep separate settings for nested projects, bind the workspace file to the wo
 ## Choose a file for the root or a folder
 
 - Use the option `config` to select the file for the root of the command. The file replaces the root configuration even when the search selects a nested project.
-- Use the option `places` to bind a file to a particular folder. Each pair names the folder and the file relative to the current folder.
+- Use the option `places` to declare a named place for a folder. Each pair binds a folder to a file. Both paths resolve against the current folder. The search checks the named place after the ordinary places of that folder.
 
 A request with both options fails with `invalid-request`. The [root search](../specification.md#^root) gives the root option precedence over the environment variable and the search from the start.
 
 ## Bind a file to the workspace
 
-The workspace root has no configuration at any of the [standard places](../specification.md#^places). The example assumes that `PROBE_ROOT` is unset. The file in `docs` adds settings for the documents in that folder.
+The workspace root has no configuration at any of the [ordinary places](../specification.md#^places). The example assumes that `PROBE_ROOT` is unset. The file in `docs` adds settings for the documents in that folder.
 
 ```text
 settings/main.yml

@@ -4,7 +4,7 @@ Discovery of the root of a project and of the configuration of a tool.
 Classes
 -------
 NamedPlace
-    Folder and configuration file bound by the place option.
+    Declaration of a named place by a folder and its configuration file.
 Location
     Configuration found for a tool: its file, and its table when the file is `pyproject.toml`.
 Discovery
@@ -39,7 +39,7 @@ CONFIG_FOLDERS = (".config", "config")
 @dataclass(frozen=True)
 class NamedPlace:
     """
-    Folder and configuration file bound by the place option.
+    Declaration of a named place by a folder and its configuration file.
 
     Attributes
     ----------
@@ -172,7 +172,7 @@ def discover(  # pylint: disable=too-many-arguments
     config : Path, optional
         Value of the configuration option, relative to the current folder.
     places : Sequence[NamedPlace], optional
-        Bindings of folders to files, exclusive with the configuration option.
+        Named places declared by folder and file pairs, exclusive with the configuration option.
     start : Path, optional
         Folder where the search of the root begins, relative to the current folder, such as the
         folder of a source file. Default: the current folder. The start bounds the stack:
