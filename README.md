@@ -8,84 +8,61 @@ Finds the root of a project and the configuration file of a tool, in Python and 
 
 ---
 
+## Table of Contents
+
+- [Overview](#overview)
+- [Features](#features)
+- [Quick Start](#quick-start)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [Acknowledgments](#acknowledgments)
+- [License](#license)
+
 ## Overview
 
-Before a command of a tool reads its inputs, the command needs two answers: the root of the project that it works on, and the file of its configuration. Hodegos gives both answers with one set of rules. The root comes from the root option, from the variable `<TOOL>_ROOT`, or from the nearest folder that holds a configuration of the tool. The configuration lies in one of the places accepted for every tool:
+A tool may run outside the folder of its input document. Hodegos lets Python and TypeScript tools find the project root and configuration from the document's folder. A nested project can keep its own settings within a larger workspace.
 
-- `<tool>.<extension>` at the root;
-- the same file in `.config/`;
-- the same file in `config/`;
-- the table `[tool.<tool>]` of `pyproject.toml`, for a Python tool.
+## Features
 
-A configuration kept in another folder is named by the configuration option of the tool. Each tool parses the file found by Hodegos.
-
-### Motivation
-
-Several tools implement the same search, each with code of its own, and the implementations differ in their details. Each tool also searches a folder fixed by the house of the tools, but none of the places accepted elsewhere. Hodegos replaces these implementations with one. Hodegos searches the accepted places instead of the folder of the house, and the accepted places include `config/`.
-
-### Status
-
-Pre-alpha. The Python package passes every [conformance case](specs/cases/discovery.yml), on the local file system and on a tree served from memory. The TypeScript package passes every case in both runs, except the cases on `pyproject.toml`, a place not read by the TypeScript package. The [discovery contract](docs/adr/discovery-contract.md) is accepted.
-
----
+- Find a configuration from the folder of a source file.
+- Keep a workspace configuration in a separate folder.
+- Find shared settings and local overrides in the order the tool reads them.
 
 ## Quick Start
 
-A Python tool declares its convention once, then calls `discover` with the values of its options:
+Put `probe.yml` in the project folder and run this example from a subfolder. Leave `PROBE_ROOT` unset and keep `probe.yml` as the only configuration on the search path.
 
 ```python
 from hodegos import Tool, discover
 
-TOOL = Tool("anagraphe", ("yml",), pyproject=True)
-
-found = discover(TOOL, root=root_option, config=config_option)
-print(found.root, found.configuration)
+found = discover(Tool("probe", ("yml",)))
+print(found.root)
+print(found.configuration.path if found.configuration else None)
 ```
 
-The search of the root may begin elsewhere than the current folder, such as in the folder of a source file. The options keep resolving against the current folder:
-
-```python
-found = discover(TOOL, start=source.parent, root=root_option, config=config_option)
-```
-
-When a tool reads a state served from memory or from Git, the tool passes an adapter of the port `FileSystem`. The port answers `is_file` and `read_text`, and the local file system is its default:
-
-```python
-found = discover(TOOL, cwd=state_root, files=state_files)
-```
-
-npm installs no subdirectory of a Git repository, so each release of Hodegos attaches the tarball `hodegos-discovery-<version>.tgz` of the TypeScript package. A TypeScript tool names that tarball in its `package.json`:
-
-```json
-"@hodegos/discovery": "https://github.com/esther-poniatowski/hodegos/releases/download/v<version>/hodegos-discovery-<version>.tgz"
-```
-
-A TypeScript tool passes its current folder and a port to the files of its host:
-
-```typescript
-import { discover } from "@hodegos/discovery";
-import { nodeFileSystem } from "@hodegos/discovery/node";
-
-const found = await discover(
-  { name: "kataskeue", extensions: ["yml"] },
-  { cwd: process.cwd(), root: rootOption, config: configOption, environ: process.env },
-  nodeFileSystem,
-);
-```
-
-The invocation also takes `start`: the search of the root begins in that folder.
-
----
+The first line will give the project folder. The second will give the path to `probe.yml`.
 
 ## Documentation
 
-The [documentation index](docs/_index.md) is the entry point.
+| Guide | Content |
+| ----- | ------- |
+| [Installation](docs/guide/installation.md) | Set up the Python or TypeScript package |
+| [Usage](docs/guide/usage.md) | Find the configuration for a document |
+| [Configuration](docs/guide/configuration.md) | Choose files for a workspace and its nested projects |
+
+The [documentation index](docs/_index.md) also links to the specification and the design decisions. Hodegos is in pre-alpha. The [conformance cases](specs/cases/discovery.yml) cover both packages.
 
 ---
 
 ## Contributing
 
 Contributions follow the [contribution guidelines](CONTRIBUTING.md).
+
+---
+
+## Acknowledgments
+
+The [citation metadata](CITATION.cff) identifies the author and the version to cite.
 
 ---
 
