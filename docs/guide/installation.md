@@ -9,7 +9,7 @@ aliases:
 
 Hodegos ships as the Python package `hodegos` and the TypeScript package `@hodegos/discovery`. The [release assets](https://github.com/esther-poniatowski/hodegos/releases) include both packages. Download the file for the chosen package into the working folder before running the corresponding command.
 
-The named-place examples require the changes listed under [Unreleased](../../CHANGELOG.md#unreleased). For these examples, use a checkout that includes those changes.
+The examples in the [usage guide](usage.md) and the [configuration guide](configuration.md) require Hodegos 0.2.0 or later. A source checkout with the same features also works.
 
 ## Python
 

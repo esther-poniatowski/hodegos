@@ -10,14 +10,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 - Each configuration and stack entry gives its configured folder in `folder`. Python exposes the root configuration as a `Location`. TypeScript exposes its path, folder and origin on the outcome.
 - The outcome gives the rule that selected the root in `root_origin` in Python and `rootOrigin` in TypeScript. The configuration option leaves that origin unchanged.
-- **Breaking.** The type `Location` now requires `folder`. The type `Discovery` requires the origin of the root and, in TypeScript, the nullable `folder` field. The Python constructors take the new fields immediately after `path` and `root`, respectively.
-
 - The place option `places` binds a configuration file to a folder for one invocation, in Python and in TypeScript. The origin of each configuration is `place`, `named-place` or `option`.
 - The stack of a stacked tool lists the configurations from the root to the start. The configuration of the root comes first when present.
 - The boundary test of a stacked tool, in Python and in TypeScript: the field `boundary` of `Tool`. The search of the root stops at the nearest folder whose configuration passes the test, so a nested project resolves to the same root inside a larger workspace and in a copy of its own.
 - The error code `crossed-boundary`: a root given by the option or by the variable `<NAME>_ROOT` lies above a boundary folder that holds the start.
 - Conformance cases for the boundaries, with the request field `boundary`.
 - The optional method of the port that returns a real path: `real_path` in Python, `realPath` in TypeScript. Both adapters of the local file system supply the method. The check of `crossed-boundary` compares the real paths of the given root and of the start, so that a root spelled through a symbolic link raises the error too. A port without the method compares the paths as spelled. Conformance cases with symbolic links use the case field `links`.
+
+### Changed
+
+- **Breaking.** The type `Location` now requires `folder`. The type `Discovery` requires the origin of the root and, in TypeScript, the nullable `folder` field. The Python constructors take the new fields immediately after `path` and `root`, respectively.
+- **Breaking.** For a stacked tool, competing files below the root now raise `competing-places`. The configuration option replaces competing files at the root only.
 
 ### Fixed
 
