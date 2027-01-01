@@ -3,7 +3,7 @@ tags:
   - decision
 status: accepted
 created: 2026-11-19
-revised: 2026-12-31
+revised: 2027-01-01
 index: "[Architecture decisions](docs/adr/_index.md)"
 aliases:
   - Discovery contract decision
@@ -29,9 +29,9 @@ The present record settles the remaining choices. The [discovery specification](
 
 ## Decision
 
-**Accepted places only.** The places of a folder are the four places listed by the [discovery specification](../specification.md#^places), `config/` among them. A configuration kept elsewhere is named by the configuration option of the tool. Therefore, the location policy of a tool depends on no file of Hodegos shared with the other tools. ^accepted-places
+**Accepted places only.** The places of a folder are the four places listed by the [discovery specification](../specification.md#^places), `config/` among them. A configuration kept elsewhere is named by a named place or by the configuration option of the tool. Therefore, the location policy of a tool depends on no file of Hodegos shared with the other tools. ^accepted-places
 
-**Location, not parsing.** Hodegos returns the root and the file of the configuration, and each tool parses its own format. Hodegos returns the content of one place only, the table of `pyproject.toml`. Hodegos parses `pyproject.toml` anyway, since the presence of the table decides whether `pyproject.toml` is a place. ^location-only
+**Location, not parsing.** Hodegos returns the root and the file of the configuration, and each tool parses its own format. For a stacked tool, Hodegos also returns the stack: the configuration of each folder from the root to the start. Hodegos returns the content of one place only, the table of `pyproject.toml`. Hodegos parses `pyproject.toml` anyway, since the presence of the table decides whether `pyproject.toml` is a place. ^location-only
 
 **A convention fixed by the tool.** The name, the extensions and the stacking of a tool are values of the tool, passed to every discovery. Therefore, every extension comes from the tool, and Hodegos fixes none. ^tool-convention
 
@@ -41,9 +41,11 @@ The present record settles the remaining choices. The [discovery specification](
 
 **A boundary decided by the tool.** A stacked tool optionally gives a boundary test. The search of the root stops at the nearest folder whose configuration passes the test. A root named by the option or by the variable above such a folder stops the discovery with the error `crossed-boundary`. Hodegos calls the test with the configuration found and the port of the files. Therefore, the tool parses its own file, and the decision `^location-only` holds. ^boundary-test
 
+**Named places.** The place option binds a configuration file kept outside the places of a folder to that folder. The bound file is a named place of the folder, and it takes part in every rule that reads the places of a folder, the search of the root and the boundary test among them. The named folder is matched by its real path when the port supplies one. When a command gives both the place option and the configuration option, the discovery stops with the error `invalid-request`. A named place configures no root when its folder lies outside the path of the search, and the outcome names the origin of each configuration: a place, a named place or the configuration option. A named place is carried by the command line only, since a missing variable of the environment fails silently. Therefore, one invocation can reach a larger workspace and the projects nested in it, and each workspace reads its own file. ^named-places
+
 **Codes as the contract of errors.** Each error carries a code shared by both implementations, and the cases state an expected error by its code. The messages may differ. ^error-codes
 
-**Lexical paths.** Both implementations normalize paths lexically and leave symbolic links unresolved, since the ports expose no link. ^lexical-paths
+**Lexical paths.** Both implementations normalize the paths of the outcome lexically and leave symbolic links unresolved. Symbolic links are resolved for two comparisons only, when the port supplies real paths: the containment test of `crossed-boundary` and the match of a named folder. ^lexical-paths
 
 ## Amendment of 2026-11-20
 
@@ -65,6 +67,12 @@ The amendment also revised three decisions. The decision `^tool-convention` no l
 ## Amendment of 2026-12-31
 
 On 2026-12-31, the researcher added the decision [`^boundary-test`](discovery-contract.md#^boundary-test). A project nested in a larger workspace, such as a Git submodule of a vault, holds a configuration of a stacked tool. Under the outermost rule, the folder of the vault became the root of every document of the project. Therefore, the project resolved to one root inside the vault and to another in a copy of its own. ^amendment-2026-12-31
+
+## Amendment of 2027-01-01
+
+On 2027-01-01, the researcher added the decision [`^named-places`](discovery-contract.md#^named-places). The vault of Geonexus keeps the file of Ktisma in `config/tools/`, and its editor runs Ktisma on every document of the vault and of its projects. The file named by the configuration option replaced the file of every root, so each document of a project read the file of the vault. This defect predates the amendment of 2026-12-31. The file of the vault lies outside every place of the vault, so the outermost rule already made the folder of each project a root. The root of a document of the vault was the current folder, since the folders above the document hold no file at their places. ^amendment-2027-01-01
+
+The amendment also revised three decisions and one consequence. The decision `^accepted-places` names the named places beside the configuration option. The decision `^location-only` adds the stack of a stacked tool. The decision `^lexical-paths` names the two comparisons that use real paths. The consequence for Geonexus names the file of Ktisma by a named place.
 
 ## Options compared
 
@@ -112,6 +120,29 @@ Five options were weighed against these criteria.
 
 The marker file would win if a tool could not read its configuration through the port, such as a tool whose format needs a parser absent from its host.
 
+**Which folder a file named on the command line configures.** The question concerns an invocation that reaches several workspaces separated by boundary folders. Seven criteria decide it:
+
+- modularity;
+- separation of concerns;
+- flexibility;
+- extensibility;
+- configurability;
+- clarity: the tree and the invocation fix the root and the file of every command;
+- robustness: every misconfiguration stops the tool with an error.
+
+The researcher excluded breaking changes and the cost of migration from the criteria. Two independent reviews weighed eight options.
+
+- *A named place* meets the seven criteria. The invocation states the folder together with its file, as Git takes the repository and the working tree from two options, `--git-dir` and `--work-tree`, in its [command reference](https://git-scm.com/docs/git). The stack returned by Hodegos keeps the rule of the places in one library, instead of a second search of the folders in each stacked tool.
+- *The configuration option for every root*, the rule before the amendment, matches the [configuration of Ruff](https://docs.astral.sh/ruff/configuration/), where the settings of a file passed by `--config` "are used for _all_ analyzed files". That rule holds while every invocation reaches one workspace. Inside a vault, the file replaces the file of each nested project, and the root of a document of the vault is the current folder.
+- *A launcher of the consumer* passes the configuration option, except under the folders of the projects. The launcher copies the layout of the projects into a script, and a new project outside its pattern reads the file of the vault silently.
+- *A fallback file* configures a root only when no place of the root holds a configuration. A fallback of this kind is taken by cosmiconfig: under its global strategy, a global configuration folder is checked after the search reaches its stop folder, as stated in the [README of cosmiconfig](https://github.com/cosmiconfig/cosmiconfig). The fallback binds a file without a root. Therefore, the root of a document of the vault is still the current folder. Moreover, an overlay in a folder of the vault outside the projects makes that folder a root that holds a configuration, so the fallback is silently ignored.
+- *A boundary that keeps its own file* against a file named outside its folder follows the rule of the [configuration files of Babel](https://babeljs.io/docs/config-files), where "a relative config only applies within a single package". That rule ignores a deliberate override of a nested project silently, and the root of a document of the vault is still the current folder.
+- *A file that declares its own folder* follows ESLint. In the [configuration files of ESLint](https://eslint.org/docs/latest/use/configure/configuration-files), the key `basePath` applies a configuration object "to a specific subdirectory". The key requires a second test of the tool, and a file without the key configures the current folder silently.
+- *A stub at an accepted place* points to the file kept in `config/tools/`, through a key of each tool, such as the key `extend` of Ruff. The stub alone serves the invocations that carry no option. However, each tool must parse a reference key, and the vault must keep a file outside `config/tools/`.
+- *A declaration file*, `hodegos.yml`, still loses for the three reasons of 2026-11-20.
+
+The configuration option for every root would win if every invocation reached one workspace. The fallback file would win if the current folder of every invocation were the outer root and no overlay existed above a document. The stub would win if the invocations of a tool could carry no option and the consumer admitted a file at an accepted place.
+
 **Whether Hodegos parses the configuration.** Parsing would give every tool one reader of YAML and TOML. However, each tool validates its own format with its own errors, so a parser in Hodegos would hold the formats of all the tools. The location stays the shared concern.
 
 ## Constraints that decide the form
@@ -123,7 +154,9 @@ The marker file would win if a tool could not read its configuration through the
 ## Consequences
 
 - Each tool replaces its own discovery with a call to Hodegos, and deletes its constants of places.
-- When a project keeps the files of its tools in another folder, the project moves each file into an accepted place, such as `config/`, or names each file with the configuration option of its tool. Geonexus keeps `config/tools/`, removes its `hodegos.yml`, and names each file by the configuration option of its tool.
+- When a project keeps the files of its tools in another folder, the project moves each file into an accepted place, such as `config/`, or names each file with the configuration option of its tool. Geonexus keeps `config/tools/` and removes its `hodegos.yml`. The vault names the file of Ktisma by a named place of the vault folder, and the file of every other tool by its configuration option.
 - The record resolver of Anagraphe reads states served from Git. Such a tool passes an adapter of the port to `discover`, instead of copying the state to disk.
 - The section on the root and the configuration file of the command-line conventions of Keystone refers to this specification instead of restating the places.
 - Ktisma gives a boundary test that reads the key `root` of its configuration file, so a nested project marks its own workspace with `root = true`.
+- Ktisma spells the place option `--config-place DIR FILE`, with the folder as `DIR` and its file as `FILE`, repeatable for several folders. Ktisma reads the stack returned by Hodegos, instead of searching the folders of the stack itself.
+- Hodegos takes the place option in the request of every tool. When the invocations of a tool reach one workspace, the tool need not offer the place option.
