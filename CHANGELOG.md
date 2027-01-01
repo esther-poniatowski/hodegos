@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Added
 
 - Each configuration and stack entry gives its configured folder in `folder`. Python exposes the root configuration as a `Location`. TypeScript exposes its path, folder and origin on the outcome.
